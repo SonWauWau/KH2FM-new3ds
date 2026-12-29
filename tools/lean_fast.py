@@ -454,6 +454,8 @@ def thunk(name, f, pre=''):
     s = sig(f)
     if s is None: return f'{pre}void t_{name}(void) {{ const uint32_t ra_ = ((LCtx*)GM_CTX)->g[31]; GM_CALLX({name}(0), ra_); }}'
     c = ', '.join(f'(uint32_t)ctx->g[{r[1]}]' if w == 32 else f'ctx->{"g" if r[0] == "G" else "f_"}[{r[1]}]' for r, w in s[0]); c = f'{name}({c})'
+    # this drawing effect takes its object from the caller's s0. The only caller (0x1c18d0) has the same address in a0, and only a0 is handed over
+    if name.endswith('_0x1cc358'): assert c.count('ctx->g[16]') == 1; c = c.replace('ctx->g[16]', 'ctx->g[4]')
     if s[1]: c = f'ctx->g[2] = {taken(f, c)}' if s[1][0] == 'G' else f'ctx->f_[0] = {c}'
     return f'{pre}void t_{name}(void) {{ LCtx* const ctx = (LCtx*)GM_CTX; {c}; }}'
 def translate(paths, names, summ, mod='main', extra={}, poison=False):

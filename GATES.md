@@ -788,3 +788,27 @@ App: `gate7/` -> `build/game/kh2game.cia`. Files beside it: `sdmc:/kh2/` (disc.i
 - Test through the window: both languages, paths with spaces, an umlaut and an apostrophe; result the same to the byte (English, movies, disc, models list), app in the emulator 99.0 % on time. Wrong game, small file, wrong English copy, no Linux: each says what to do.
 - Copying to a pretend card: all files the same, save, `session.bin` and other apps untouched, second time nothing copied. It only offers removable drives with the folder "Nintendo 3DS" and refuses anything but FAT32.
 - Not tested: a real card, a PC without WSL, the downloads, Ubuntu's own ffmpeg.
+
+## World check: every fight on the PC (2026-12-29)
+
+`gate7/fights.py` reads all 739 fight programs from the disc, `gate7/arena.py` puts the game into a fitting story state, jumps there and lets a bot fight (`fight` in `gate4/play.cpp`). Party healed every 40 pictures, enemies near Sora lose HP down to 1, the last hit is real. A second run with `STRONG=200` for fights not finished. `gate7/snap.sh`: pictures of a fight. `STOPMEM=file`: memory at a stop, `tools/objs.py` lists the characters in it, `tools/mipsdump.py` reads the game's code out of such a file.
+
+| Result (best of the runs all5, strong2, nc1, nc2) | Fights |
+|---|---|
+| won | 505 |
+| nobody came | 114 |
+| not finished | 88 |
+| stopped | 14 (12 without a file on the disc, 2 that never load their data) |
+| mission failed / left the room | 12 / 6 |
+
+Caution: the runs are put together, and the bot and the rules changed a little between them; "won" is the best result of a fight, not the last.
+
+**One real fault, fixed:** 0x1cc358 reads s0 at its start; calls through a pointer handed over only a0-a3. Its caller 0x1c18d0 has the same value in both, so the entry now takes a0. All other functions that seem to read a saved register only save and restore it (looked at one by one). Before / after: ca01 36, ca07 3a, ca10 16 stopped / go on (ca07 3a won). Without the drawing layer and without touching the enemies' HP they stopped as well.
+
+**What the test itself got wrong** (each one looked like a fault of the game):
+- Entrance 0 when the fight has its own place for the party: party there twice, stops in al13 51 and mu03 1a. Now an entrance number nobody uses.
+- The bot lowered "HP" of the presents in Halloween Town, which was an address: stops in nm10 3f, 48.
+- A mission's end is a signal (7 complete, 0xf exit, 0x10 boss dead). With an event program that does not listen the game stands still for ever: 9 fights, among them the escort of Minnie (dc02 2, it needs event 1: then scene 105 plays).
+- "Bones missing" in thousands of pictures: 0 corners hang on them, they belong to parts the game hides.
+- Characters looked for in all of memory find leftovers. The game's own list starts at 0x1D48DA0, next at +0x8B4.
+

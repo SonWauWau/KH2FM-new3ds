@@ -30,9 +30,50 @@ static void explore(Pad& p)
     if (frames >= press) { static const u16 all[] = {0x4000, 0x4000, 0x4000, 0x2000, 0x2000, 0x1000, 0x1000, 0x1000, 0x8000, 0x8000, 0x0400, 0x0800, 0x0100, 0x0200, 0x0010, 0x0020, 0x0040, 0x0080}; const bool long_ = frames - moved > 240; if (b) b = 0, press = frames + r(6, long_ ? 20 : 150); else b = all[r(0, 18)], press = frames + r(3, 14); }
     p.buttons = b; p.rx = rx; p.ry = ry; p.lx = std::clamp(128 + (int)lroundf(127 * len * cosf(stick)), 0, 255); p.ly = std::clamp(128 - (int)lroundf(127 * len * sinf(stick)), 0, 255);
 }
-/* SCRIPT=file: one command a line. at PICTURE | wait N | warp WORLD ROOM ENTRANCE MAP FIGHT EVENT (hex) | go X Z [LONGEST] | press BUTTONS [LONG] | mash BUTTONS N (again and again) | play [LONGEST]: until the player can walk (conversations are clicked away) | say TEXT | poke ADDRESS VALUE (hex) BYTES | look X Y N (camera stick) | end */
+/* SCRIPT=file: one command a line. at PICTURE | wait N | warp WORLD ROOM ENTRANCE MAP FIGHT EVENT (hex) | go X Z [LONGEST] | press BUTTONS [LONG] | mash BUTTONS N (again and again) | play [LONGEST]: until the player can walk (conversations are clicked away) | say TEXT | poke ADDRESS VALUE (hex) BYTES | look X Y N (camera stick) | fight LONGEST SECONDS HEAL: a bot fights (arena below) | end */
 struct Cmd { std::string op; std::vector<std::string> a; }; static std::vector<Cmd> script; static size_t at_ = 0; static long since_ = -1; static FILE* warpfile;
 static u32 player(void) { return M32(0x341708); }
+/* fight LONGEST SECONDS HEAL: runs to the nearest living enemy, hits it, uses every reaction command, jumps at what flies, guards now and then. HEAL=1: Sora and the party get their HP back every half second (a test must see the whole fight). SECONDS: how long an enemy takes at least
+ * down to its last HP: a share of its HP goes every second while the bot is near it (0: only real hits count); the last hit is always a real one. Every enemy that comes or goes, every change of room and mission is printed. Used by gate7/arena.py */
+struct Foe { u32 o; int hp, most; P at; float y; int type; char name[32]; };
+static std::vector<Foe> characters(void)
+{
+    std::vector<Foe> v; for (u32 a = 0x900000; a < 0x1FFF800; a += 16) {
+        if (M32(a + 4) != a) continue; const u32 vt = M32(a), e = M32(a + 8), s = M32(a + 0x48C); if (vt < 0x340000 || vt >= 0x360000 || e < 0x1C00000 || e >= 0x1FFFF00 || (s && (s < 0x1C60000 || s >= 0x1C70000))) continue; const int ty = M8(e + 4); if (ty > 0x18 || M8(e + 9) != '_') continue;
+        Foe f; f.o = a; f.type = ty; f.hp = s ? (s32)M32(s) : 0; f.most = s ? (s32)M32(s + 4) : 0; f.at = {f32(a + 0x70), f32(a + 0x78)}; f.y = f32(a + 0x74); for (int i = 0; i < 31; i++) f.name[i] = M8(e + 8 + i); f.name[31] = 0; if (f.hp > f.most || f.hp < 0) f.hp = f.most = 0; v.push_back(f); }      /* presents and the like have something else there: hands off */
+    return v;
+}
+static bool foe(int t) { return t == 3 || t == 4 || t == 0xC || t == 0x15; }
+static std::vector<P> tour;      /* where enemies can appear: the bot goes there one after another while nobody is there */
+static bool fight(Pad& p, long t, long longest, long seconds, bool heal)
+{
+    static std::map<u32, Foe> known; static u32 room[2], mis, state; static long quiet, hits, seen, moved, swing; static int killed; static float turn, stick; static P last; static bool wild; static long ended; static u32 mis_was; static bool twice; static std::vector<Foe> now_; static float half;
+    if (t == 0) { known.clear(); room[0] = M32(0x32BAE0); room[1] = M32(0x32BAE4); mis = state = 0; quiet = hits = seen = moved = swing = 0; killed = 0; turn = -2.4f; stick = 0; wild = false; ended = 0; mis_was = 0; twice = false; last = {0, 0}; half = 0; rnd.seed(room[0] * 31 + room[1]); moved = frames; }
+    const u32 pl = player(), m = M32(0x1D49320), ms = m ? M32(m + 180) : 0, ev = M32(0x35037C);
+    if (m != mis || ms != state) { printf("ARENA %ld mission %x state %u flags %x\n", frames, m, ms, m ? M32(m + 4) : 0); mis = m; state = ms; }
+    if (t < 400 && !hits && killed == 0 && known.empty() && M32(0x32BAE0) != room[0]) { room[0] = M32(0x32BAE0); room[1] = M32(0x32BAE4); }      /* the way there only ends now */
+    if (M32(0x32BAE0) != room[0] || M32(0x32BAE4) != room[1]) { printf("ARENA %ld over: room %02x%02x programs %08x -> room %02x%02x programs %08x; %d gone, %ld pictures of fighting\n", frames, room[0] & 0xFF, room[0] >> 8 & 0xFF, room[1], M8(0x32BAE0), M8(0x32BAE1), M32(0x32BAE4), killed, hits); return true; }
+    if (t % 20 == 0) {
+        now_ = characters(); std::map<u32, Foe> k; int n = 0; { int c = 0, z = 0; for (u32 o = M32(0x1D48DA0); o && o < 0x1FFF000 && z++ < 200; o = M32(o + 2228)) { const u32 e = M32(o + 8); if (e < 0x1FFFF00 && M8(e + 4) == 0 && M8(e + 8) == 'P') c++; } if (c > 1 && !twice) { twice = true; printf("ARENA %ld the party is there twice\n", frames); } }
+        for (auto& f : now_) if (foe(f.type) && f.most > 0) { k[f.o] = f; if (!known.count(f.o) || strcmp(known[f.o].name, f.name)) printf("ARENA %ld comes %s %d of %d at %.0f %.0f %.0f\n", frames, f.name, f.hp, f.most, f.at.x, f.y, f.at.z); else if (known[f.o].hp > 0 && f.hp <= 0) printf("ARENA %ld down %s\n", frames, f.name), killed++; n += f.hp > 0; }
+        for (auto& [o, f] : known) if (!k.count(o)) { printf("ARENA %ld goes %s with %d of %d\n", frames, f.name, f.hp, f.most); if (f.hp > 0) killed++; }
+        known = k; if (n || !pl || ev) seen = frames, quiet = 0; else quiet += 20;
+        static const int strong = getenv("STRONG") ? atoi(getenv("STRONG")) : 0; if (strong && t % 40 == 0) for (auto& f : now_) if ((f.type <= 1 || f.type == 9) && f.most > 0) { const u32 s = M32(f.o + 0x48C); if (s >= 0x1C60000 && s < 0x1C70000) M8(s + 0x188) = M8(s + 0x18A) = strong; }      /* STRONG=200: hard hits, for fights the bot cannot win otherwise */
+        if (heal && t % 40 == 0) for (auto& f : now_) if ((f.type <= 1 || f.type == 9) && f.hp > 0 && f.hp < f.most) M32(M32(f.o + 0x48C)) = f.most;
+        if (t % 600 == 0) { printf("ARENA %ld now %d enemies, player %s%s%s", frames, n, pl ? "there" : "away", ev ? ", scene" : "", window_text(RAM, nullptr) ? ", window" : ""); if (pl) printf(" at %.0f %.0f %.0f", f32(pl + 0x70), f32(pl + 0x74), f32(pl + 0x78)); int c = 0; for (auto& [o, f] : known) if (f.hp > 0 && c++ < 4) printf("; %s %d/%d at %.0f %.0f %.0f", f.name, f.hp, f.most, f.at.x, f.y, f.at.z); printf("\n"); }
+    }
+    if (m) ended = 0; else if (mis_was && !ended) ended = frames; if (m) mis_was = m; if (ended && frames - ended > 240) { printf("ARENA %ld over: mission ended; %d gone, %ld pictures of fighting\n", frames, killed, hits); mis_was = 0; return true; }
+    if (t >= longest) { printf("ARENA %ld over: time; %zu there, %d gone, %ld pictures of fighting\n", frames, known.size(), killed, hits); return true; }
+    if (!m && killed && quiet >= 900) { printf("ARENA %ld over: all gone, no mission; %d gone, %ld pictures of fighting\n", frames, killed, hits); return true; }
+    if (!pl || window_text(RAM, nullptr)) { if (t % 24 < 6) p.buttons = t % 240 < 216 ? 0x2000 : 0x4000; moved = frames; return false; }
+    const P me = {f32(pl + 0x70), f32(pl + 0x78)}; const float my = f32(pl + 0x74); const Foe* best = nullptr; float bd = 1e9f; for (auto& f : now_) if (foe(f.type) && f.hp > 0 && f.most > 0) { const float d = hypotf(f.at.x - me.x, f.at.z - me.z) + fabsf(f.y - my) * .5f; if (d < bd) bd = d, best = &f; }
+    P goal = best ? P{f32(best->o + 0x70), f32(best->o + 0x78)} : tour.empty() ? P{0, 0} : tour[t / 420 % tour.size()]; const float gy = best ? f32(best->o + 0x74) : my, d = hypotf(goal.x - me.x, goal.z - me.z); const bool near_ = best && d < 450; if (near_) hits++;
+    if (seconds && best && d < 900 && t % 60 == 0) { const u32 s = M32(best->o + 0x48C); if (s >= 0x1C60000 && s < 0x1C70000) { const int hp = (s32)M32(s), cut = std::max(1, (int)(best->most / seconds)); if (hp > 1) M32(s) = std::max(1, hp - cut); } }
+    if (t % 8 == 0) { const float dx = me.x - last.x, dz = me.z - last.z; if (hypotf(dx, dz) > 15) { moved = frames; if (!wild || true) turn = atan2f(dz, dx) - stick; } last = me; if (near_) moved = frames; if (frames - moved > 60 && t % 48 == 0) wild = !wild, stick = r(0, 628) / 100.f; if (frames - moved <= 60) wild = false; if (!wild) stick = atan2f(goal.z - me.z, goal.x - me.x) - turn; if (!best && t % 240 < 120 && r(0, 6) == 0) stick = r(0, 628) / 100.f; }
+    const float len = best && d < 90 ? .3f : 1; p.lx = std::clamp(128 + (int)lroundf(127 * len * cosf(stick)), 0, 255); p.ly = std::clamp(128 - (int)lroundf(127 * len * sinf(stick)), 0, 255);
+    static u16 b; if (t % 12 == 0) { const int k = r(0, 100); const bool high = gy < my - 180; if (near_ || !best) b = k < 30 ? 0x1000 : high && k < 50 ? 0x4000 : k < 92 ? 0x2000 : k < 96 ? 0x8000 : 0x4000; else b = k < 40 ? 0x1000 : k < 55 ? 0x4000 : k < 65 ? 0x2000 : 0; swing++; } if (t % 12 < 5) p.buttons = b;
+    return false;
+}
 static void run_script(Pad& p)
 {
     static long calm = 0; static float turn = -2.4f, stick = 0; static P last; static long moved = 0; static bool wild = false; p = {0, 128, 128, 128, 128};
@@ -52,6 +93,7 @@ static void run_script(Pad& p)
         else if (c.op == "mash") { if (t % 24 < 6) p.buttons = hex(0); next = t >= num(1, 60); }
         else if (c.op == "look") { p.rx = num(0, 128); p.ry = num(1, 128); next = t >= num(2, 30); }
         else if (c.op == "play") { const bool ok = player() && !window_text(RAM, nullptr); calm = ok ? calm + 1 : 0; if (!ok && t % 24 < 6) p.buttons = 0x2000; next = calm > 60 || t > num(0, 3000); if (next && calm <= 60) printf("SCRIPT %ld play: gave up\n", frames); }
+        else if (c.op == "fight") { if (t == 0) { tour.clear(); for (size_t i = 3; i + 1 < c.a.size(); i += 2) tour.push_back({(float)atof(c.a[i].c_str()), (float)atof(c.a[i + 1].c_str())}); } next = fight(p, t, num(0, 10800), num(1, 40), num(2, 1)); }
         else if (c.op == "go")
         {
             const P goal = {(float)atof(c.a[0].c_str()), (float)atof(c.a[1].c_str())}; const u32 pl = player(); if (pl) { const P me = {f32(pl + 0x70), f32(pl + 0x78)}; const float d = hypotf(goal.x - me.x, goal.z - me.z);

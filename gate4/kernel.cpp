@@ -49,7 +49,7 @@ void die(const char* f, ...) { va_list a; va_start(a, f); out(f, a); va_end(a); 
 static FILE* logf_; static void out(const char* f, va_list a) { char b[4000]; vsnprintf(b, sizeof(b), f, a); fprintf(logf_ ? logf_ : stdout, "[%8.4f] %s\n", (double)now / CLOCK, b); fflush(logf_ ? logf_ : stdout); }
 static void trace(void) { void* p[60]; int n = backtrace(p, 60); fflush(stdout); char c[4000]; int l = snprintf(c, sizeof(c), "addr2line -f -s -e /proc/%d/exe", getpid()); for (int i = 2; i < n; i++) l += snprintf(c + l, sizeof(c) - l, " %p", (void*)((char*)p[i] - 1)); snprintf(c + l, sizeof(c) - l, " | paste - - | awk '{print \"    \" $1, $2}' | grep -v '??' | head -40"); if (system(c)) {} }
 static void threads_print(void); static bool dying = false;
-void die(const char* f, ...) { va_list a; va_start(a, f); out(f, a); va_end(a); if (!dying) { dying = true; printf("STOP. The way here:\n"); trace(); threads_print(); } fflush(stdout); _exit(3); }
+void die(const char* f, ...) { va_list a; va_start(a, f); out(f, a); va_end(a); if (!dying) { dying = true; printf("STOP. The way here:\n"); trace(); threads_print(); if (const char* o = getenv("STOPMEM")) if (FILE* m = fopen(o, "wb")) { fwrite(RAM, 1, 32 << 20, m); fclose(m); } } fflush(stdout); _exit(3); }
 static void crash(int s, siginfo_t* i, void*) { if (s == SIGALRM) die("nothing happened for 10 seconds: an endless loop"); die("signal %d at host address %p", s, i->si_addr); }
 #endif
 void note(const char* f, ...) { if (!verbose) return; va_list a; va_start(a, f); out(f, a); va_end(a); }

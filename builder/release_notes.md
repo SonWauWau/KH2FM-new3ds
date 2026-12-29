@@ -8,6 +8,11 @@ The [guide on the front page](https://github.com/SonWauWau/KH2FM-new3ds#make-you
 
 This is an early version. Not tested yet: a PC that has no Linux (WSL) so far. Please report problems under Issues, but never attach the game, the patches or the result.
 
+**New in 0.2.1**
+
+- Fixed a crash in Port Royal: the game stopped in three fights, one of them the second fight against the Grim Reaper. Checked in the PC version of the port, not yet on a real 3DS.
+- Already built the app with 0.1 or 0.2? Build it again with this version, copy the result to the SD card and install the new `cias/kh2game.cia`. Your save in `kh2/save` stays.
+
 **New in 0.2**
 
 - English: any copy with the English patch in it is taken now, also one you patched yourself. Version 0.1 took only one exact copy.
