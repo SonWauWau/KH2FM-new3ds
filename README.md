@@ -146,7 +146,7 @@ input
 
 `make_cia.py` runs all steps one after the other and is the best place to see how things fit together. It fetches PS2Recomp, devkitARM, makerom and a few lists at fixed versions and checks every file. The scripts expect the project at `~/kh2-3ds`; `make_cia.py` gives them a home folder of their own, so nothing else on your PC is touched. Where a path in a test tool says `YOU`, put your own user name.
 
-`builder/` is the Windows program, a window around `make_cia.py` with this project packed into it. `builder/build_exe.sh` makes it in WSL with the C# compiler that is part of Windows.
+`builder/` is the Windows program, a window around `make_cia.py` with this project packed into it. `python builder/build_exe.py` makes it with the C# compiler that is part of Windows. The `.exe` in the releases is built by GitHub itself out of this code, see `.github/workflows/release.yml`.
 
 | Folder | Contents |
 |---|---|

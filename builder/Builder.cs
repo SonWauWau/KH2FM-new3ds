@@ -1,5 +1,5 @@
 // KH2FM Builder: a window around make_cia.py. It carries the whole project inside itself (payload.zip), unpacks it, looks for Linux in Windows (WSL), starts the build there and shows how far it is.
-// Built with the C# compiler that is part of Windows: builder/build_exe.sh. Contains nothing of the game
+// Built with the C# compiler that is part of Windows: builder/build_exe.py. Contains nothing of the game
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
