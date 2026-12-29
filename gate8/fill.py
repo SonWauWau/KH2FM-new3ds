@@ -104,6 +104,14 @@ def fill(name, old, new, other):
 # the names of buttons written out in the patch: those of the New 3DS (same length or shorter, so every message keeps its place)
 NAMES = [('echten Analog|Stick ', 'C=Stick|', 'r')] + [('echte%s Analog%sStick' % (e, j), 'C=Stick', c) for e in 'rn' for j in '~= ' for c in 'rR'] + [(a + ' Taste', b + ' Taste', '') for a, b in (('R2', 'ZR'), ('L2', 'ZL'), ('R1', 'R'), ('L1', 'L'))] + [(a + '~Taste', b + '~Taste', '') for a, b in (('R2', 'ZR'), ('L2', 'ZL'), ('R1', 'R'), ('L1', 'L'))]
 def raw(t): return bytes(CODE[c] for c in t)
+# the PS2's memory card and controller by name -> the SD card and the 3DS (longest first)
+_C = 'Memory Card {5a}PS{92}{5b}'; _S = 'MEMORY CARD Steckplatz {0d}'; _OFF = 'nicht entfernen|und die Konsole nicht zurückstellen oder abschalten.'; _DS = 'Controller {5a}DUALSHOCK{88}{92}{5b} '; _SAFE = 'Bitte die SD=Karte nicht entfernen|und den {93}DS nicht ausschalten.'
+WORDS = [(_C + ' wird überprüft.{0d}.', 'SD=Karte wird überprüft.'), (_C + ' in ' + _S + '|und Analog ' + _DS + _OFF, _SAFE), (_C + ' in MEMORY CARD Steckplatz {91}|und MEMORY CARD Steckplatz {92} und|Analog=' + _DS + _OFF, _SAFE),
+    ('die ' + _C + ' in|' + _S + ' und versuchen|', 'die SD=Karte und versuchen|'), ('Die ' + _C + ' in ' + _S + '|', 'Die SD=Karte|'), ('auf ' + _C + ' in|' + _S, 'auf der SD=Karte'), ('von ' + _C + ' in|' + _S, 'von der SD=Karte'), ('Keine ' + _C + ' in|' + _S, 'Keine SD=Karte gefunden'),
+    ('Keine ' + _C + ' in MEMORY CARD Steckplatz {91}|und MEMORY CARDSteckplatz {92}', 'Keine SD=Karte'), (_C + ' in|MEMORY CARD Steckplatz {91} und MEMORY CARDSteckplatz {92}.', 'SD=Karte.'), (_C + ' in|' + _S + '.', 'SD=Karte.'), (_C + '|in ' + _S + '.', 'SD=Karte.'), (_C, 'SD=Karte'), ('MEMORY CARD {91}', 'SD=KARTE'), ('MEMORY CARD {92}', 'SD=KARTE')]
+def words(m):
+    for a, b in WORDS: m = m.replace(encode(a)[:-1], encode(b)[:-1])
+    return m
 def buttons(b):
     """a message file with the names of the New 3DS buttons -> (file, how many)"""
     b = bytearray(b); o0, z = struct.unpack_from('<II', b, 24 + 16*part(b)); x = bytes(b[o0:o0+z]); t = table(x); first = min(o for i, o in t if i < 0x10000); t = t[:(first - 8)//8]; n = 0; heads = {o for i, o in t}
@@ -114,6 +122,7 @@ def buttons(b):
                 w = raw(l + a)
                 if k in st and m[k:k+len(w)] == w and not m[k+len(w):k+len(w)+1] == raw('s'): r += raw(c); k += len(w); hit += 1; break
             else: r += m[k:k+1]; k += 1
+        if (v := words(r if hit else m)) != (r if hit else m): r = v; hit += 1
         if hit: assert len(r) <= len(m) and not any(o < h < o + len(m) for h in heads), hex(i); b[o0+o:o0+o+len(m)] = r + bytes(len(m) - len(r)); n += hit
     return bytes(b), n
 

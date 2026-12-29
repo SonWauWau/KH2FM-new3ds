@@ -4,8 +4,9 @@ usage: buttons.py find | buttons.py show (build/x_buttons.png)"""
 import sys, os, re, json, struct, hashlib, numpy as np
 HERE = os.path.expanduser('~/kh2-3ds/'); sys.path[:0] = [HERE + x for x in ('gate3', 'gate7', 'build')]; import kh2fs as K, x_imgd as I
 _cwd = os.getcwd(); import panel; JSON = HERE + 'gate8/buttons.json'; PLACES = json.load(open(JSON)) if os.path.exists(JSON) else {}; AUTO = HERE + 'gate8/buttons_auto.json'; PICS, FILES = json.load(open(AUTO)) if os.path.exists(AUTO) else ({}, [])      # PICS: md5 of a picture -> its buttons, FILES: the disc's files with such pictures (find2)
-KIND = re.compile(r'obj/.*\.a\.fm|limit/.*\.bar|msn/.*\.bar'); FONTS = ('00font.bar', '10font.bar')
-def every(): return ['msg/jp/fontimage.bar'] + sorted({*PLACES, *FILES, *FONTS})
+KIND = re.compile(r'obj/.*\.a\.fm|limit/.*\.bar|msn/.*\.bar'); FONTS = ('00font.bar', '10font.bar', 'msg/jp/fontinfo.bar') + tuple('msg/jp/%s.bar' % w for w in 'al bb ca di eh es hb he lk lm mu nm po tr tt wi wm'.split())      # dc has no buttons
+FIELDS = tuple('field2d/jp/%s0field.2dd' % w for w in 'al bb ca dc di eh es hb he lk lm mu nm po tr tt wi wm zz'.split())
+def every(): return ['msg/jp/fontimage.bar'] + sorted({*PLACES, *FILES, *FONTS, *(n for n in FIELDS if K.has(n))})
 def mark(b, o): do, ds, po, ps = struct.unpack_from('<4I', b, o + 8); return hashlib.md5(b[o+do:o+do+ds] + b[o+po:o+po+ps]).hexdigest()
 COL = {'A': (226, 34, 52), 'B': (246, 176, 14), 'X': (22, 84, 222), 'Y': (12, 150, 92)}; SHOW = {'L1': 'L', 'R1': 'R', 'L2': 'ZL', 'R2': 'ZR'}
 def layer(W, H, L):
@@ -50,27 +51,46 @@ def place(b, o):
     return o + do, o + po, at
 def change(b, data, pals, at, L):
     r = np.frombuffer(b, 'u1').copy(); i = r[data + at]; pal = I.order(r[pals:pals+1024].reshape(256, 4)); i, pal = paint(i, pal, L); r[data + at] = i; r[pals:pals+1024] = I.order(pal).ravel(); return r.tobytes()      # order() is its own way back
+WHOLE = {'A': (155, 1), 'X': (181, 1), 'B': (155, 28), 'Y': (181, 28)}
 def font(d):
-    """the parts the game puts buttons together from (hints, prompts in fights): four whole buttons in the empty part of the picture; the signs triangle, cross, square, circle become them, L1 = L, L2 = ZL, R1 = R, R2 = ZR"""
-    r = bytearray(d); o = d.index(b'IMGD\0\1\0\0'); q = d.index(b'SEQD'); XY = {'A': (155, 1), 'X': (181, 1), 'B': (207, 1), 'Y': (155, 28)}; u = lambda at, f='<I': struct.unpack_from(f, r, q + at)[0]
-    ns, os_, npa, op, ng, og = struct.unpack_from('<6I', r, q + 8); sp = lambda k: q + os_ + 44*k; box = lambda k: struct.unpack_from('<4i', r, sp(k) + 4)
-    was = {n: [k for k in range(ns) if box(k) == b] for n, b in dict(A=(92, 65, 110, 81), X=(110, 65, 128, 81), B=(92, 81, 110, 96), Y=(110, 82, 128, 96), one=(238, 60, 245, 72), two=(245, 60, 256, 72), L=(245, 72, 256, 84), R=(234, 72, 245, 84), up=(230, 102, 256, 128), down=(204, 102, 231, 128)).items()}; assert all(len(v) == 1 for v in was.values()), was; was = {n: v[0] for n, v in was.items()}
-    for k in range(ns): a, b, c, e = box(k); assert k in was.values() or not any(max(0, min(max(a, c), x + 25) - max(min(a, c), x)) and max(0, min(max(b, e), y + 26) - max(min(b, e), y)) for x, y in XY.values()), ('not empty', k, box(k))
-    for n, (x, y) in XY.items(): struct.pack_into('<4i', r, sp(was[n]) + 4, x - 1, y - 1, x + 25, y + 25); struct.pack_into('<4I', r, sp(was[n]) + 28, *[0x80808080]*4)
-    n_ = 0
-    for g in range(ng):
-        st, cn = struct.unpack_from('<HH', r, q + og + 4*g); at = [q + op + 20*(st + i) for i in range(cn)]; P = [list(struct.unpack_from('<5i', r, a)) for a in at]; w = [next((n for n, k in was.items() if k == p[4]), '') for p in P]; sign = [n for n in w if n in XY]
-        if sign:
-            down = 'down' in w; new = [3, -14, 29, 7, was[sign[0]]] if down else [3, -19, 29, 7, was[sign[0]]]; assert cn == 2
-            for a in at: struct.pack_into('<5i', r, a, *new)
-            n_ += 1
-        elif 'one' in w or 'two' in w:
-            i = w.index('one') if 'one' in w else w.index('two'); j = w.index('L') if 'L' in w else w.index('R'); y0, y1 = P[j][1], P[j][3]
-            if w[i] == 'one': a = b = [13, y0, 24, y1, P[j][4]]
-            else: a, b = [8, y0, 19, y1, was['two']], [20, y0, 31, y1, P[j][4]]
-            struct.pack_into('<5i', r, at[i], *a); struct.pack_into('<5i', r, at[j], *b); n_ += 1
-    assert n_ == 16, n_; f = place(bytes(r), o); return change(bytes(r), *f, [(x, y, 24, 24, 'round', n) for n, (x, y) in XY.items()] + [(246, 61, 9, 10, 'Z', 'Z')])
+    """the parts the game puts buttons together from (hints, prompts in fights). Every world has a picture of its own, the plan how to put them together is in fontinfo.bar (00font and 10font have both). Four whole buttons go into the empty part of the pictures; the signs triangle, cross, square, circle become them, L1 = L, L2 = ZL, R1 = R, R2 = ZR"""
+    r = bytearray(d); q = d.find(b'SEQD'); o = d.find(b'IMGD\0\1\0\0'); u = lambda at, f='<I': struct.unpack_from(f, r, q + at)[0]
+    if q >= 0:
+        ns, os_, npa, op, ng, og = struct.unpack_from('<6I', r, q + 8); sp = lambda k: q + os_ + 44*k; box = lambda k: struct.unpack_from('<4i', r, sp(k) + 4)
+        was = {n: [k for k in range(ns) if box(k) == b] for n, b in dict(A=(92, 65, 110, 81), X=(110, 65, 128, 81), B=(92, 81, 110, 96), Y=(110, 82, 128, 96), one=(238, 60, 245, 72), two=(245, 60, 256, 72), L=(245, 72, 256, 84), R=(234, 72, 245, 84), up=(230, 102, 256, 128), down=(204, 102, 231, 128)).items()}; assert all(len(v) == 1 for v in was.values()), was; was = {n: v[0] for n, v in was.items()}
+        for k in range(ns): a, b, c, e = box(k); assert not any(min(max(a, c), x + 25) > max(min(a, c), x - 1) and min(max(b, e), y + 25) > max(min(b, e), y - 1) for x, y in WHOLE.values()), ('not empty', k, box(k))
+        for n, (x, y) in WHOLE.items(): struct.pack_into('<4i', r, sp(was[n]) + 4, x - 1, y - 1, x + 25, y + 25); struct.pack_into('<4I', r, sp(was[n]) + 28, *[0x80808080]*4)
+        n_ = 0
+        for g in range(ng):
+            st, cn = struct.unpack_from('<HH', r, q + og + 4*g); at = [q + op + 20*(st + i) for i in range(cn)]; P = [list(struct.unpack_from('<5i', r, a)) for a in at]; w = [next((n for n, k in was.items() if k == p[4]), '') for p in P]; sign = [n for n in w if n in WHOLE]
+            if sign:
+                new = [3, -14 if 'down' in w else -19, 29, 7, was[sign[0]]]; assert cn == 2
+                struct.pack_into('<5i', r, at[0], *new); struct.pack_into('<5i', r, at[1], 0, 0, 0, 0, new[4]); n_ += 1
+            elif 'one' in w or 'two' in w:
+                i = w.index('one') if 'one' in w else w.index('two'); j = w.index('L') if 'L' in w else w.index('R'); y0, y1 = P[j][1], P[j][3]
+                if w[i] == 'one': a = b = [13, y0, 24, y1, P[j][4]]
+                else: a, b = [8, y0, 19, y1, was['two']], [20, y0, 31, y1, P[j][4]]
+                struct.pack_into('<5i', r, at[i], *a); struct.pack_into('<5i', r, at[j], *b); n_ += 1
+        assert n_ in (16, 18), n_
+    if o < 0: return bytes(r)
+    f = place(bytes(r), o); return change(bytes(r), *f, [(x, y, 24, 24, 'round', n) for n, (x, y) in WHOLE.items()] + [(246, 61, 9, 10, 'Z', 'Z')])
+def push(d):
+    """the big triangle with PUSH! over an enemy: put together from mirrored halves (disc, face, light, sign), coloured by the plan. An X is the same on both sides too: its half takes the place of the triangle's, and the disc becomes blue"""
+    r = bytearray(d); BLUE = {(87, 0, 106, 34): [0x80602408]*4, (108, 0, 127, 39): [0x80602408]*4, (210, 44, 228, 72): [0x80f07038]*2 + [0x80b84414]*2, (71, 0, 85, 20): [0x80ffffff]*4}; n_ = 0
+    for m in re.finditer(b'SEQD', d):
+        q = m.start(); ns, os_ = struct.unpack_from('<2I', r, q + 8); box = [struct.unpack_from('<4i', r, q + os_ + 44*k + 4) for k in range(ns)]
+        box = [(c[0] - 14, c[1], c[2] - 14, c[3]) if c == (224, 44, 242, 72) else c for c in box]      # nm has a present there
+        if not all(b in box for b in BLUE): continue
+        for k, c in enumerate(box):
+            if c in BLUE: struct.pack_into('<4I', r, q + os_ + 44*k + 28, *BLUE[c])
+        o = d.rindex(b'IMGD\0\1\0\0', 0, q); w, h, psm, fl, *_ = I.pic(d, o); do = o + struct.unpack_from('<I', d, o + 8)[0]; assert psm == 0x14 and fl & 4; at = I.place4(w, h); pal = I.order(I.index(d, o)[1]); none = int(pal[:, 3].argmin()); ramp = [i for i in range(16) if 120 <= pal[i][0] <= 136] + [none]; assert pal[none][3] == 0 and max(pal[i][3] for i in ramp) >= 120 and len(ramp) > 6, pal
+        S = 8; y, x = (np.mgrid[0:20*S, 0:15*S] + .5)/S; x -= 14.5; y -= 10; ink = ((np.abs(x - .74*y) < 2.9) | (np.abs(x + .74*y) < 2.9)) & (np.abs(y) < 8.2); ink = ink.reshape(20, S, 15, S).mean((1, 3))*128
+        for v in range(20):
+            for u in range(15): i = min(ramp, key=lambda i: abs(int(pal[i][3]) - ink[v, u])); n = int(at[v, 71 + u]); r[do + n//2] = r[do + n//2] & (0x0F if n & 1 else 0xF0) | i << (4 if n & 1 else 0)
+        n_ += 1
+    assert n_ == 1, n_; return bytes(r)
 def fix(name, d):
+    if name in FIELDS: d = push(d)
     if name in FONTS: return font(d)
     if KIND.fullmatch(name):
         for o in [m.start() for m in re.finditer(b'IMGD\0\1\0\0', d)]:
@@ -171,7 +191,7 @@ def show():
     def put(L):
         H = max(a.shape[0] for a in L); r = np.concatenate([np.pad(a, ((0, H - a.shape[0]), (0, 6), (0, 0))) for a in L], 1); rows.append(r)
     line = []; wide = 0
-    for n in FONTS[:1] + tuple(FILES):
+    for n in tuple(x for x in FONTS if 'info' not in x) + tuple(FILES):
         b = bytes(K.read(n)); d = fix(n, b)
         for o in [m.start() for m in re.finditer(b'IMGD\0\1\0\0', b)]:
             if n in FONTS: line.append(np.repeat(np.repeat(np.concatenate([I.rgb(*I.index(x, o)) for x in (b, d)], 1)[:, 80:], 3, 0), 3, 1)); put(line); line = []; continue

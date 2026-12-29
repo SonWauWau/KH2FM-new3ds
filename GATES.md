@@ -751,3 +751,15 @@ App: `gate7/` -> `build/game/kh2game.cia`. Files beside it: `sdmc:/kh2/` (disc.i
 - **Names of buttons in the text:** `fill.buttons()`, 33 places, same length or shorter, so nothing moves.
 - **HP bar:** the game draws it by the highest HP. Test values: 250 (panel.scr) is more than the game ever gives; use 120 (`build/x_panel120.sh`, `build/scr/hp78.scr`).
 - Picture sizes: 480, 320 and 224 lines ran to the end, nothing against the chip's rules. The chip's time for them is not known before a run on the 2DS.
+
+### Buttons, saving, sound, speed (2026-12-29, evening, build 9ca89b1c; PC and emulator only)
+- **PUSH! button in fights:** not in the font files but in `field2d/jp/??0field.2dd` (19 worlds), put together from mirrored halves coloured by the layout. An X is the same on both sides, so only the half sign is drawn anew and the discs become blue (`push()` in `gate8/buttons.py`). In nm a present lies in the way: one half disc is 14 points further right.
+- **Hint box and world sheets:** 17 more font sheets `msg/jp/WORLD.bar` hold the same row of buttons. 158 files with new buttons in all.
+- **Portraits:** `faces.bin` has fixed name fields of 19 and 11 letters; one longer name moved everything behind it (Roxas, Mickey, Auron, Mulan, Tron missing).
+- **Saving:** a file is kept in memory, written once when closed and only if it changed, into a spare file of the same size, then swapped by name; on the 3DS beside the game (`gate4/card.cpp`). 504 simulated cut-offs, 0 lost saves. The game needs "." and ".." first in a folder's list; without them overwriting an old save failed.
+- **Sound, why it was distorted:** libctru starts the sound chip in "soft clipping", which bends everything loud (Azahar does not do that); the game's mix is over 90 % of full in 5 % of the time in fights; 40 % of the energy lies under 150 Hz, where the small loudspeakers only rattle. Now: clipping mode normal, -1.5 dB, a high-pass at 180 Hz only without headphones, loudness comes back slowly.
+- **Sound, why it crackled:** late steps. What lies ready: 62 -> 94 ms (the chip's own queue 62 -> 55), up to 1 % by the step, splices 16 ms long and set before it runs dry. PC test for late steps: `SNDSLOW=0.998 SNDLATE=0.5 SNDKEEP=3072 SPEAKER=1`.
+- Tried and thrown away: envelopes as straight lines instead of steps of 8 samples: 58 dB under the sound, not to be heard.
+- **Silent copy of the sound chip:** a voice is worked out only when asked for (4 % of the game's time before). Sound of 8 minutes the same to the byte.
+- **Box test 0x1466B0 by hand** (`gate4/boxes.h`): was 12.7 % of the time in the Twilight Thorn fight. `BOXTEST=1` compares both: 6.0 million boxes, 0 different.
+- **Order of the code** (`gate7/order.py`, linker's `--section-ordering-file`): 90 % of the time lies in 87 instead of 130 pages of 4 KB (Thorn), 121 instead of 188 (heavy). The emulator does not show whether it helps. **The app's start must stay first:** a CIA starts at 0x100000 whatever the ELF says; build d88cd43c crashed at once. `gate7/build.sh` refuses such a build now.

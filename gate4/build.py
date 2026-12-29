@@ -15,6 +15,10 @@ SKIP = {
 REPLACE = {
     ('ovl_movie', 0x1f18140): ('uint32_t movie_call(uint32_t, uint32_t);', 'return movie_call((uint32_t)pG4, (uint32_t)pG5);'),      # MOVIE::functionCall: every command to the movie player
 }
+# the box test (gate4/boxes.h): the clock runs 32 steps for every corner after the first, only when enough are left; the flags and three numbers of the matrix are what the translated code leaves behind
+BOX = '{ const float* m_ = (const float*)GM_AL(GM_HOST(pG4)); const float* p_ = (const float*)GM_AL(GM_HOST(pG5)); uint32_t f_ = CTX_->vu0_clip_flags, n_; if (CTX_->budget >= 256) { const int32_t r_ = gm_box(m_, p_, &f_, &n_); if (r_ >= 0) { %s } } }\n'
+BOX = BOX.replace('CTX_', '((LCtx*)GM_CTX)').replace('GM_HOST(', '((uint8_t*)GM_RAM + (0x0FFFFFFFu & ').replace('pG4))', 'pG4)))').replace('pG5))', 'pG5)))')
+BOX_DO = 'LCtx* const c_ = (LCtx*)GM_CTX; c_->vu0_clip_flags = f_; c_->budget -= 32 * (n_ - 1); c_->v_[5][3] = m_[7]; c_->v_[6][3] = m_[11]; c_->v_[7][3] = m_[15]; return r_;'
 # functions that only get a line for the log in front (nothing of the game changes)
 WATCH = {0x1ae460: 'watch_file(pG4);',
          0x315500: 'watch_throw(0);', 0x315578: 'watch_throw(0);', 0x3189e0: 'watch_throw(0);'}      # C++ exceptions read other functions' saved registers on the stack, which are not there: stop loudly
@@ -42,6 +46,12 @@ for m in ['main', 'ovl_title', 'ovl_shop', 'ovl_movie', 'ovl_gumibattle', 'ovl_g
             if mm == m: x, k = re.subn(rf'^((\w+) \w+_0x{a:x}\([^\n]*\)\n\{{\n)', lambda q: d + '\n' + q[1] + c + '\n', x, flags=re.M); done.update([a] * k)
         if m == 'main':
             for a, c in WATCH.items(): x, k = re.subn(rf'^((\w+) \w+_0x{a:x}\([^\n]*\)\n\{{\n)', lambda q: 'void ' + c.split('(')[0] + '(uint32_t);\n' + q[1] + c + '\n', x, flags=re.M); seen.update([a] * k)
+            if 'uint32_t FUN_001466b0_0x1466b0(uint32_t pG4, uint32_t pG5)\n{\n' in x and not os.environ.get('OLDBOX'):
+                h = 'uint32_t FUN_001466b0_0x1466b0(uint32_t pG4, uint32_t pG5)\n{\n'; i = x.index('\n', x.index('#include "all.h"')) + 1; done.add('boxes')
+                if os.environ.get('BOXTEST'):      # both ways on every box, compared
+                    x = x.replace(h, 'static uint32_t box_old(uint32_t pG4, uint32_t pG5)\n{\n').replace('\nuint32_t ps2__Z16wtarget_00146730', '\n' + h + 'static struct S { unsigned n, odd, bad, k[3]; void say() { printf("BOXES %u, %u odd, %u DIFFERENT; outside %u, inside %u, partly %u\\n", n, odd, bad, k[0], k[1], k[2]); } } t_; ' + BOX % 'static LCtx a_; LCtx* const c_ = (LCtx*)GM_CTX; a_ = *c_; const uint32_t o_ = box_old(pG4, pG5); if (!(++t_.n & 0xFFFF)) t_.say(); t_.k[r_]++; if (o_ != (uint32_t)r_ || c_->vu0_clip_flags != f_ || c_->budget != a_.budget - 32 * (int)(n_ - 1) || memcmp(&c_->v_[5][3], &m_[7], 4) || memcmp(&c_->v_[6][3], &m_[11], 4) || memcmp(&c_->v_[7][3], &m_[15], 4)) if (t_.bad++ < 9) printf("BOX DIFFERS %x %x, flags %x %x, budget %d %d\\n", o_, r_, c_->vu0_clip_flags, f_, c_->budget, a_.budget - 32 * (int)(n_ - 1)); return o_;' + 't_.odd++; return box_old(pG4, pG5);\n}\n\nuint32_t ps2__Z16wtarget_00146730', 1)
+                else: x = x.replace(h, h + BOX % BOX_DO)
+                x = x[:i] + '#include <cstdio>\n#include <cstring>\n' + open(R + '/gate4/boxes.h').read() + x[i:]
             if '0x217d80(uint32_t pG4' in x:
                 for lab, code in FASTER: assert x.count('\n' + lab + '\n') == 1; x = x.replace('\n' + lab + '\n', '\n' + lab + '\n' + code + '\n'); quick.append(lab)
                 if os.environ.get('QUADTEST'):      # both ways on every square, compared
@@ -63,5 +73,5 @@ for m in ['main', 'ovl_title', 'ovl_shop', 'ovl_movie', 'ovl_gumibattle', 'ovl_g
     else: main.append(f'{B}/{m}.o'); o.append(f'build {B}/{m}.o: ov {" ".join(objs)}\n tab = tab_{m}')
     print(m, len(us), 'files,', len(t), 'functions that can be called through a register')
 for c in sorted(glob.glob(R + '/gate4/*.cpp')) + [R + '/gate7/snd.cpp', R + '/gate7/movie.cpp', R + '/build/snd/ssl.cpp']: n = f'{B}/{os.path.basename(c)[:-4]}.o'; o.append(f'build {n}: cc {c}'); main.append(n)
-assert seen == set(WATCH), set(WATCH) - seen; assert len(quick) == len(FASTER); must = set(SKIP) | {a for _, a in REPLACE} | {'letters'}; assert done == must, [str(a) for a in must - done]; o.append(f'build {B}/kh2pc: ln {" ".join(main)}'); open(B + '/build.ninja', 'w').write('\n'.join(o) + '\ndefault ' + B + '/kh2pc\n')
+assert seen == set(WATCH), set(WATCH) - seen; assert len(quick) == len(FASTER); must = set(SKIP) | {a for _, a in REPLACE} | {'letters'} | ({'boxes'} if not os.environ.get('OLDBOX') else set()); assert done == must, [str(a) for a in must - done]; o.append(f'build {B}/kh2pc: ln {" ".join(main)}'); open(B + '/build.ninja', 'w').write('\n'.join(o) + '\ndefault ' + B + '/kh2pc\n')
 if __name__ == '__main__': sys.exit(subprocess.run(['ninja', '-k', '0', '-f', B + '/build.ninja']).returncode)

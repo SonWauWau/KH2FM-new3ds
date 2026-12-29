@@ -52,6 +52,7 @@ struct Spu
     /* ---- orders */
     void order(const Order& a)
     {
+        if (!sound) { if (a.kind == 0 || a.kind == 2) { if ((a.entry >> 1 & 31) < 24) look((a.entry >> 1 & 31) + 24 * (a.entry & 1)); } else if (a.kind == 1) { for (int i = 0; i < 24; i++) if (a.value >> i & 1) look(i + 24 * (a.entry & 1)); } else if (a.kind == 4) look_all(); }
         if (a.kind == 0) { const int c = a.entry & 1, i = (a.entry >> 1 & 31) + 24 * c, p = a.entry >> 8; if (p < 8) { if ((a.entry >> 1 & 31) < 24) { Voice& o = v[i]; o.reg[p] = a.value; if (p < 2) o.volL = vol(o.reg[0]), o.volR = vol(o.reg[1]); if (p == 2) o.pitch = std::min<u32>(a.value & 0xFFFF, 0x3FFF); if (p == 5) o.env = a.value & 0x7FFF; } } else if (p < 32) core[c].reg[p] = a.value; }
         else if (a.kind == 1) { const int c = a.entry & 1; Core& k = core[c]; const u32 m = a.value & 0xFFFFFF; switch (a.entry >> 8) { case 0x13: k.pmon = m; break; case 0x14: k.noise = m; break; case 0x15: for (int i = 0; i < 24; i++) if (m >> i & 1) key_on(i + 24 * c); break; case 0x16: for (int i = 0; i < 24; i++) if (m >> i & 1 && v[i + 24 * c].phase) v[i + 24 * c].phase = 4, v[i + 24 * c].count = 0; break; case 0x18: k.vmixl = m; break; case 0x19: k.vmixel = m; break; case 0x1A: k.vmixr = m; break; case 0x1B: k.vmixer = m; break; } }
         else if (a.kind == 2) { const int c = a.entry & 1, i = (a.entry >> 1 & 31) + 24 * c; const u32 x = a.value & 0x1FFFFE; if ((a.entry >> 1 & 31) < 24) switch (a.entry >> 8 & 0xFF) { case 0x20: v[i].start = x & ~15u; v[i].own_loop = false; break; case 0x21: v[i].loop = x & ~15u; v[i].own_loop = true; break; } }
@@ -92,7 +93,10 @@ struct Spu
         if (e.calm > 2 * S) memset(e.mem, 0, S * 2);      /* died away: nothing to do until something comes in again */
     }
     /* ---- time goes on */
-    void silent(u32 n) { for (Voice& o : v) if (o.phase) { envelope(o, n); u64 p = (u64)o.pos + (u64)n * o.pitch; while (p >= 28 << 12 && o.phase) { p -= 28 << 12; next_block(o); } o.pos = (u32)p; } time += n; }
+    void onward(Voice& o, u32 n) { if (!o.phase) return; envelope(o, n); u64 p = (u64)o.pos + (u64)n * o.pitch; while (p >= 28 << 12 && o.phase) { p -= 28 << 12; next_block(o); } o.pos = (u32)p; }
+    /* the chip without sound is asked rarely but told something all the time: a voice goes on only when somebody looks at it or changes it (n and then m samples are the same as n + m) */
+    u32 upto[48] = {}; void look(int i) { if (sound) return; const u32 n = time - upto[i]; upto[i] = time; if (n) onward(v[i], n); } void look_all(void) { if (!sound) for (int i = 0; i < 48; i++) look(i); }
+    void silent(u32 n) { if (sound) for (Voice& o : v) onward(o, n); time += n; if (!sound && time - upto[0] > 48000) look_all(); }
     static const s16* curve() { static s16 g[256][4]; static bool made = false; if (!made) { for (int i = 0; i < 256; i++) { double w[4], s = 0; for (int k = 0; k < 4; k++) { const double x = (k - 1) - i / 256.0; w[k] = __builtin_exp(-x * x * 1.35) ; s += w[k]; } for (int k = 0; k < 4; k++) g[i][k] = (s16)(w[k] / s * 32767); } made = true; } return &g[0][0]; }
     /* how many samples the envelope stays as it is, in steps of 8 */
     u32 steady(const Voice& o) const { bool exp, down; int shift, step; rate(o, exp, down, shift, step); if (shift == 31 && (o.phase == 3 || o.phase == 4)) return 1 << 20; s32 cycles = 1 << std::max(0, shift - 11); if (exp && !down && o.env > 0x6000) cycles *= 4; const s32 left = cycles - o.count; return left > 8 ? (left - 1) & ~7 : 0; }
