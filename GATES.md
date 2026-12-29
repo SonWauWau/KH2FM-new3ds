@@ -763,3 +763,11 @@ App: `gate7/` -> `build/game/kh2game.cia`. Files beside it: `sdmc:/kh2/` (disc.i
 - **Silent copy of the sound chip:** a voice is worked out only when asked for (4 % of the game's time before). Sound of 8 minutes the same to the byte.
 - **Box test 0x1466B0 by hand** (`gate4/boxes.h`): was 12.7 % of the time in the Twilight Thorn fight. `BOXTEST=1` compares both: 6.0 million boxes, 0 different.
 - **Order of the code** (`gate7/order.py`, linker's `--section-ordering-file`): 90 % of the time lies in 87 instead of 130 pages of 4 KB (Thorn), 121 instead of 188 (heavy). The emulator does not show whether it helps. **The app's start must stay first:** a CIA starts at 0x100000 whatever the ELF says; build d88cd43c crashed at once. `gate7/build.sh` refuses such a build now.
+
+### English mode (2026-12-29, build 96327287; PC and emulator only)
+- `gm_latin` 0 = disc as it is, 1 = German, 2 = English. Files `english.bin`/`english.idx`, same form as the German ones, BASE 0x240000. Read back through its own index: 33,894 files, 0 wrong.
+- The button patterns must be cut from the owner's disc, not from the English one: the other way round gave 1,063 false buttons.
+- 202 recordings: English 64 stops, disc as it is 65, German 65. `qt_fights_8_0` stops only in German: it jumps into program af of he09, whose file `ZZ_HE09_MS201.bar` is not on the disc, so what happens depends on what lies in memory. Not a fault of the German files.
+- The recording `over2` needs `KEYS=gate4/steer.keys` and the card `card_save`. Without them it jumps while the title is still up and stops in picture 18791, in every language.
+- Emulator: Thorn 98.9 % on time in English, 99.1 % in German; heavy walk 95.5 %; saving over an old save 1.85 s beside the game. 0 bad memory.
+- "Nothing for a minute" does not count while the card works (up to 5 minutes), goes away when pictures come again, and START then writes the measurements first.
