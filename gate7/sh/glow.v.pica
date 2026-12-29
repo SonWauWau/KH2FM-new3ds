@@ -1,0 +1,32 @@
+; the blur of the bright parts: one rectangle, three places in the same picture at once. All programs share one set of values, and there is no room for new ones: these have other names in flat and mirror
+.fvec place, depth, tint, tcu, tcv, shine[2]
+.constf k(0.0, 1.0, 0.0, -0.5)
+.out outpos position
+.out outtc0 texcoord0
+.out outtc1 texcoord1
+.out outtc2 texcoord2
+.entry go_glow
+.alias inpos v0
+.alias inuv v1
+.alias incol v2
+.proc go_glow
+    mul r0.x, place.xxxx, inpos.yyyy
+    add r0.x, place.yyyy, r0.xxxx
+    mul r0.y, place.zzzz, inpos.xxxx
+    add r0.y, place.wwww, r0.yyyy
+    mov r0.zw, k.wwwy
+    mov outpos, r0
+    mov r3.xy, inuv.xyyy
+    mov r3.zw, k.xxxy
+    dp4 r4.x, tcu, r3
+    dp4 r4.y, tcv, r3
+    dp4 r5.x, depth, r3
+    dp4 r5.y, tint, r3
+    dp4 r6.x, shine[0], r3
+    dp4 r6.y, shine[1], r3
+    nop
+    mov outtc0, r4.xyxy
+    mov outtc1, r5.xyxy
+    mov outtc2, r6.xyxy
+    end
+.end

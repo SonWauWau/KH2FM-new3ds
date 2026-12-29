@@ -1,0 +1,23 @@
+# never the game or anything made from it
+assets/
+generated/
+build/
+external/
+backup/
+results/
+*.iso
+*.cia
+*.3dsx
+*.elf
+*.bin
+*.idx
+*.img
+*.IRX
+*.kh2patch
+*.exe
+*.bmp
+*.png
+*.jpg
+*.raw
+__pycache__/
+*.pyc

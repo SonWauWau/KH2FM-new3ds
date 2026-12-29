@@ -1,0 +1,4 @@
+#!/bin/bash
+# plays a script twice on the PC: the second time every "say X" becomes a picture. usage: look.sh SCRIPT NAME [COLUMNS]   -> build/scr/NAME.png
+cd ~/kh2-3ds; TAIL=60 gate7/play.sh $1 $2 100000 | grep "says\|gave up\|exit"; P=$(grep -a "^SCRIPT says" build/scr/$2.txt | sed 's/.*picture //'); G="0 40"; for p in $P; do G="$G $p $((p + 3))"; done
+find build/gfx/s -name "*.ppm" -delete; find build/scr/card_$2 -type f -newer build/scr/$2.start -delete 2>/dev/null; GFX="$G" gate7/play.sh $1 $2 100000 > /dev/null; build/play/kh2gfx build/gate4/gfx.bin build/gfx/s > /dev/null 2>&1; F=""; for p in $P; do for k in 2 1 3 0; do f=build/gfx/s/$((p + k))_0.ppm; [ -f $f ] && { F="$F $f"; break; }; done; done; python3 build/x_ppm.py build/scr/$2.png ${3:-3} $F; echo "$(echo $F | wc -w) pictures"

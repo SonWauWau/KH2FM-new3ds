@@ -1,0 +1,3 @@
+#!/bin/bash
+# plays a script on the PC. usage: play.sh SCRIPT NAME [LAST]   -> build/scr/NAME.txt (log), .rec and .rec.warp (inputs, for gate7/run.sh). The memory card is build/scr/card_NAME (kept). GFX, DUMP, LIVE=... go through
+cd ~/kh2-3ds; D=build/scr; mkdir -p $D/card_$2; KEYS=${KEYS:-gate4/steer.keys} SCRIPT=$1 REC=$D/$2.rec CARD=$PWD/$D/card_$2 SOUND=${SOUND:-1} STORE=1 LIVE="${LIVE:-0 1000000}" build/gate4fast/kh2pc -n ${3:-100000} -v > $D/$2.txt 2>&1; e=$?; grep -a "^SCRIPT\|^STOP\|stopped\|^DIED" $D/$2.txt | cut -c1-200 | tail -${TAIL:-30}; echo "exit $e, last: $(tail -1 $D/$2.txt | cut -c1-160)"; grep -a "NOT KNOWN\|^STORE" $D/$2.txt | cut -c1-200

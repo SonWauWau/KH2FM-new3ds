@@ -1,0 +1,22 @@
+; rooms: place = small numbers * grid.w + grid.xyz
+.fvec mvp[4], grid, uvx
+.constf k(0.00392156863, 1.0, 0.0, 0.5)
+.out outpos position
+.out outclr color
+.out outtc0 texcoord0
+.alias inpos v0
+.alias inuv v1
+.alias incol v2
+.proc main
+    mul r0.xyz, grid.wwww, inpos.xyzz
+    add r0.xyz, grid.xyzz, r0.xyzz
+    mov r0.w, k.yyyy
+    dp4 outpos.x, mvp[0], r0
+    dp4 outpos.y, mvp[1], r0
+    dp4 outpos.z, mvp[2], r0
+    dp4 outpos.w, mvp[3], r0
+    mul outclr, k.xxxx, incol
+    mul r1, uvx.xyxy, inuv.xyxy
+    add outtc0, uvx.zwzw, r1
+    end
+.end

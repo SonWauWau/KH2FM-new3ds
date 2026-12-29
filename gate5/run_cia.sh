@@ -1,0 +1,8 @@
+#!/bin/bash
+# installs build/gate5/kh2gate5.cia in our Azahar copy and runs it there as the 2DS would (New 3DS memory). Then: result, bad memory accesses in the log. Stops only the Azahar it started
+T=/mnt/c/Users/YOU/kh2_test; U=$T/azahar/user; R=$U/sdmc/kh2gate5/result.txt; cp ~/kh2-3ds/build/gate5/kh2gate5.cia $T/kh2gate5.cia; find "$U/sdmc/Nintendo 3DS" -path "*0f4e6400*" -name "*.app" -delete
+run() { printf '(Start-Process -PassThru "C:\\Users\\YOU\\kh2_test\\azahar\\azahar.exe" -ArgumentList %s).Id\n' "$1" > $T/run5.ps1; powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\YOU\kh2_test\run5.ps1' | tr -d '\r'; }
+end() { powershell.exe -NoProfile -Command "Stop-Process -Id $1 -Force"; }
+ID=$(run "'-i','C:\\Users\\YOU\\kh2_test\\kh2gate5.cia'"); n=0; o=-1; for i in $(seq 1 60); do sleep 2; A=$(find "$U/sdmc/Nintendo 3DS" -path "*0f4e6400*" -name "*.app"); n=$([ -n "$A" ] && stat -c %s "$A" || echo 0); [ $n -gt 0 ] && [ $n = $o ] && break; o=$n; done; end $ID
+rm -f $R $U/sdmc/kh2gate5/pictures.bin $U/log/*.txt; ID=$(run "'\"$(wslpath -w "$A")\"'"); for i in $(seq 1 ${LIMIT:-270}); do sleep 2; grep -q '^Finished\|^NOT VALID\|^STOPPED' $R 2>/dev/null && break; done; sleep 3; end $ID; cat $R
+k=$(cat $U/log/*.txt | grep -ci 'unmapped\|invalid mem\|unhandled'); echo "bad memory accesses in the log: $k"; echo "longest line: $(awk '{ if (length > m) m = length } END { print m }' $R) of 50, lines after the run: $(sed -n '/The run took/,$p' $R | grep -vc '^  [0-9a-f]* [0-9a-f]*') of 28"; ls -l $U/sdmc/kh2gate5/pictures.bin | awk '{print $5, "bytes of times"}'; [ $k = 0 ] && grep -q '^Finished\.' $R

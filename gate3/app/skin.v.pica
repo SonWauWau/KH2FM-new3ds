@@ -1,0 +1,26 @@
+; characters: every corner hangs on one bone; inpos.w = its first row
+.fvec mvp[4], grid, uvx, bones[72]
+.constf k(0.00392156863, 1.0, 0.0, 0.5)
+.out outpos position
+.out outclr color
+.out outtc0 texcoord0
+.alias inpos v0
+.alias inuv v1
+.alias incol v2
+.proc main
+    mova a0.x, inpos.w
+    mul r0.xyz, grid.wwww, inpos.xyzz
+    mov r0.w, k.yyyy
+    dp4 r1.x, bones[a0.x+0], r0
+    dp4 r1.y, bones[a0.x+1], r0
+    dp4 r1.z, bones[a0.x+2], r0
+    mov r1.w, k.yyyy
+    dp4 outpos.x, mvp[0], r1
+    dp4 outpos.y, mvp[1], r1
+    dp4 outpos.z, mvp[2], r1
+    dp4 outpos.w, mvp[3], r1
+    mul outclr, k.xxxx, incol
+    mul r2, uvx.xyxy, inuv.xyxy
+    add outtc0, uvx.zwzw, r2
+    end
+.end

@@ -1,0 +1,31 @@
+; windows, letters, effects, whole pictures: corners are points of the PS2's picture (512 x 416), w = 1 / q
+.entry go_flat
+.fvec place, depth, tint, tcu, tcv
+.constf k(0.0, 1.0, 0.0, 0.5)
+.out outpos position
+.out outclr color
+.out outtc0 texcoord0
+.alias inpos v0
+.alias inuv v1
+.alias incol v2
+.proc go_flat
+    mul r0.x, place.xxxx, inpos.yyyy
+    add r0.x, place.yyyy, r0.xxxx
+    mul r0.y, place.zzzz, inpos.xxxx
+    add r0.y, place.wwww, r0.yyyy
+    mul r0.z, depth.xxxx, inpos.zzzz
+    max r0.z, depth.yyyy, r0.zzzz
+    min r0.z, depth.zzzz, r0.zzzz
+    mov r0.w, k.yyyy
+    mul r1, inpos.wwww, r0
+    mov outpos, r1
+    mul r2, tint, incol
+    mov outclr, r2
+    mov r3.xy, inuv.xyyy
+    mov r3.zw, k.xxxy
+    dp4 r4.x, tcu, r3
+    dp4 r4.y, tcv, r3
+    nop
+    mov outtc0, r4.xyxy
+    end
+.end

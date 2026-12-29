@@ -1,0 +1,1 @@
+# functions that must really save registers on the PS2's stack, because another function reads what they leave there (module, address). From tools/mass_test.py's PEEK lines

@@ -1,0 +1,58 @@
+; joints: a corner hangs on up to four bones (inbone: their first rows, inwei: how much, 255 in all). bones = from the rest pose to now
+.entry go_soft
+.fvec mvp[4], grid, uvx, tint, fog, sel, bones[72]
+.constf k(0.00392156863, 1.0, 0.0, 0.5)
+.out outpos position
+.out outclr color
+.out outtc0 texcoord0
+.alias inpos v0
+.alias inuv v1
+.alias incol v2
+.alias inbone v3
+.alias inwei v4
+.proc go_soft
+    mul r0.xyz, grid.wwww, inpos.xyzz
+    mov r0.w, k.yyyy
+    mul r7, k.xxxx, inwei
+    mova a0.x, inbone.xxxx
+    dp4 r1.x, bones[a0.x+0], r0
+    dp4 r1.y, bones[a0.x+1], r0
+    dp4 r1.z, bones[a0.x+2], r0
+    mul r6.xyz, r7.xxxx, r1.xyzz
+    mova a0.x, inbone.yyyy
+    dp4 r1.x, bones[a0.x+0], r0
+    dp4 r1.y, bones[a0.x+1], r0
+    dp4 r1.z, bones[a0.x+2], r0
+    mul r2.xyz, r7.yyyy, r1.xyzz
+    add r6.xyz, r6.xyzz, r2.xyzz
+    mova a0.x, inbone.zzzz
+    dp4 r1.x, bones[a0.x+0], r0
+    dp4 r1.y, bones[a0.x+1], r0
+    dp4 r1.z, bones[a0.x+2], r0
+    mul r2.xyz, r7.zzzz, r1.xyzz
+    add r6.xyz, r6.xyzz, r2.xyzz
+    mova a0.x, inbone.wwww
+    dp4 r1.x, bones[a0.x+0], r0
+    dp4 r1.y, bones[a0.x+1], r0
+    dp4 r1.z, bones[a0.x+2], r0
+    mul r2.xyz, r7.wwww, r1.xyzz
+    add r6.xyz, r6.xyzz, r2.xyzz
+    mov r6.w, k.yyyy
+    dp4 r1.x, mvp[0], r6
+    dp4 r1.y, mvp[1], r6
+    dp4 r1.z, mvp[2], r6
+    dp4 r1.w, mvp[3], r6
+    mov outpos, r1
+    mul r2, tint, incol
+    mul r3.x, fog.xxxx, r1.wwww
+    add r3.x, fog.yyyy, r3.xxxx
+    max r3.x, fog.zzzz, r3.xxxx
+    min r3.x, fog.wwww, r3.xxxx
+    mul r4.x, sel.xxxx, r2.wwww
+    mul r4.y, sel.yyyy, r3.xxxx
+    add r2.w, r4.xxxx, r4.yyyy
+    mov outclr, r2
+    mul r5, uvx.xyxy, inuv.xyxy
+    add outtc0, uvx.zwzw, r5
+    end
+.end

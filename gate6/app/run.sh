@@ -1,0 +1,10 @@
+#!/bin/bash
+# installs build/gate6room/kh2room.cia in our Azahar copy and runs it there as the 2DS would. Then: result, bad memory accesses in the log, recorded commands, pictures (-> build/gate6room/shots). Stops only the Azahar it started
+cd ~/kh2-3ds; B=build/${OUT:-gate6room}; T=/mnt/c/Users/YOU/kh2_test; U=$T/azahar/user; S=$U/sdmc/kh2room; R=$S/result.txt; mkdir -p $S $B/shots; cp $B/kh2room.cia $T/kh2room.cia; [ -d "$U/sdmc/Nintendo 3DS" ] && find "$U/sdmc/Nintendo 3DS" -path "*0f4e6600*" -name "*.app" -delete
+run() { printf '(Start-Process -PassThru "C:\\Users\\YOU\\kh2_test\\azahar\\azahar.exe" -ArgumentList %s).Id\n' "$1" > $T/run7.ps1; powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\YOU\kh2_test\run7.ps1' | tr -d '\r'; }
+end() { powershell.exe -NoProfile -Command "Stop-Process -Id $1 -Force"; }
+ID=$(run "'-i','C:\\Users\\YOU\\kh2_test\\kh2room.cia'"); n=0; o=-1; for i in $(seq 1 60); do sleep 2; A=$(find "$U/sdmc/Nintendo 3DS" -path "*0f4e6600*" -name "*.app"); n=$([ -n "$A" ] && stat -c %s "$A" || echo 0); [ $n -gt 0 ] && [ $n = $o ] && break; o=$n; done; end $ID; [ $n -gt 0 ] || { echo "NOT INSTALLED"; exit 1; }
+rm -f $R $S/steps.bin $S/pic_*.bmp $S/cmd_*.bin $U/log/*.txt; ID=$(run "'\"$(wslpath -w "$A")\"'"); for i in $(seq 1 ${LIMIT:-280}); do sleep 2; grep -q '^Finished\|^NOT VALID\|STOPPED' $R 2>/dev/null && break; done; sleep 5; end $ID; cat $R; bad=0
+k=$(cat $U/log/*.txt | grep -ci 'unmapped\|invalid mem\|unhandled'); echo "bad memory accesses in the log: $k"; [ $k = 0 ] || { grep -hi 'unmapped\|invalid mem\|unhandled' $U/log/*.txt | cut -c1-160 | head -5; bad=1; }; echo "longest line: $(awk '{ if (length > m) m = length } END { print m }' $R)"
+for f in $S/cmd_*.bin; do echo "$(basename $f): $(python3 gate3/cmdcheck.py $f | sed -n '1p;$p' | tr '\n' ' ')"; python3 gate3/cmdcheck.py $f > /dev/null || bad=1; done; cp $S/pic_*.bmp $S/steps.bin $R $B/shots/; ls $B/shots | tr '\n' ' '; echo
+grep -q '^Finished\.' $R || bad=1; [ $bad = 0 ] && echo "ALL GOOD for the real chip, as far as we know its rules" || echo "NOT GOOD"; exit $bad

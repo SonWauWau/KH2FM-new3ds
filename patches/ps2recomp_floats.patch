@@ -1,0 +1,36 @@
+diff --git a/ps2xRuntime/include/ps2_runtime_macros.h b/ps2xRuntime/include/ps2_runtime_macros.h
+index 9d859db..afecfd6 100644
+--- a/ps2xRuntime/include/ps2_runtime_macros.h
++++ b/ps2xRuntime/include/ps2_runtime_macros.h
+@@ -156,7 +156,8 @@ static inline uint32_t ps2_plzcw32(uint32_t x)
+ #define PS2_FLOAT_NOINLINE __attribute__((noinline))
+ #endif
+ 
+-constexpr uint32_t PS2_FLOAT_MAX_BITS = 0x7FFFFFFFu;
++// KH2 port: 0x7F7FFFFF instead of 0x7FFFFFFF, so that no result is a pattern that the host takes for "not a number" (comparisons, max and min would fail)
++constexpr uint32_t PS2_FLOAT_MAX_BITS = 0x7F7FFFFFu;
+ constexpr uint32_t PS2_FLOAT_EXP_MASK = 0x7F800000u;
+ constexpr uint32_t PS2_FLOAT_SIGN_MASK = 0x80000000u;
+ 
+@@ -182,19 +183,11 @@ inline float ps2_from_double(double d)
+ {
+     const double magnitude = std::fabs(d);
+     const uint32_t sign = std::signbit(d) ? PS2_FLOAT_SIGN_MASK : 0u;
+-    if (magnitude >= 0x1p129)
++    if (magnitude >= 0x1p128)
+         return std::bit_cast<float>(sign | PS2_FLOAT_MAX_BITS);
+     if (magnitude < 0x1p-126)
+         return std::bit_cast<float>(sign);
+-    if (magnitude >= 0x1p128)
+-    {
+-        // Convert one exponent lower, then put the exponent back as 255.
+-        const uint32_t b = std::bit_cast<uint32_t>(static_cast<float>(d * 0.5));
+-        if ((b & PS2_FLOAT_EXP_MASK) == PS2_FLOAT_EXP_MASK)
+-            return std::bit_cast<float>(sign | PS2_FLOAT_MAX_BITS);
+-        return std::bit_cast<float>(b + 0x00800000u);
+-    }
+-    // A value that rounds up to 2^128 comes out as the host's Inf pattern, which is 2^128 on the PS2.
++    // The host cuts off (rounds toward zero), so nothing below 2^128 comes out as Inf.
+     return static_cast<float>(d);
+ }
+ 
