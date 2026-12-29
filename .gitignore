@@ -5,6 +5,11 @@ build/
 external/
 backup/
 results/
+output/
+logs/
+input/*
+!input/PUT_YOUR_ISO_HERE.txt
+*.chd
 *.iso
 *.cia
 *.3dsx

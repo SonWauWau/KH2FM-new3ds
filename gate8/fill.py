@@ -63,7 +63,8 @@ TEXT = {
   0x5423: STORY + 'Diesmal sehen sie eine Tür, genau wie|die von Merlin erschaffene.| |Auf der Suche nach weiteren Hinweisen|geht es zum dritten großen Fenster.',
   0x5424: STORY + 'Das hier ist ja die Vergangenheit!| |Malefiz wollte sie verändern,|um Schloss Disney an sich zu reißen.| |Auf der Suche nach der Lösung betreten|Sora und seine Freunde das letzte Fenster.'}}
 
-import numbers_de as N                                                # the patch's messages that show only their own number
+try: import numbers_de as N                                           # the patch's messages that show only their own number; without this file they stay as they are
+except ImportError: N = type('', (), {'NUMBERS': {}})
 for w in N.NUMBERS: TEXT.setdefault(w, {}).update({i: SAME if t is None else t for i, t in N.NUMBERS[w].items()})
 def is_number(m, i): return m == encode(str(i))
 def length(s):

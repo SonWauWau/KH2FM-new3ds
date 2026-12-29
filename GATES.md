@@ -771,3 +771,12 @@ App: `gate7/` -> `build/game/kh2game.cia`. Files beside it: `sdmc:/kh2/` (disc.i
 - The recording `over2` needs `KEYS=gate4/steer.keys` and the card `card_save`. Without them it jumps while the title is still up and stops in picture 18791, in every language.
 - Emulator: Thorn 98.9 % on time in English, 99.1 % in German; heavy walk 95.5 %; saving over an old save 1.85 s beside the game. 0 bad memory.
 - "Nothing for a minute" does not count while the card works (up to 5 minutes), goes away when pictures come again, and START then writes the measurements first.
+
+### One command from the disc to the finished files (2026-12-29, build 59783b01)
+- `make_cia.py` (started by `START_WINDOWS.bat` or `make_cia.sh`) runs all steps in a home folder of its own (`~/kh2fm-build/home`), so no script needed another path. A step is done again only if the code or the files it depends on changed.
+- **Clean folder, disc + both languages, 16 threads: finished, about 20 minutes.** Compared with ours: translated code, sound, models list, movies, disc files, English: the same to the byte. German: the same to the byte once `numbers_de.py` is there (not published). Lower screen: another picture on purpose (our artwork is not published). `models.bin`: 17 Gummi files hold the same triangles in another order (ours were made one minute before a change of the converter).
+- Emulator: that app 99.1 % on time, without any translation 99.0 %, menus 98.8 %, 0 bad memory. Without translations `original.bin` (the disc with our buttons) is used; an X stands before "save".
+- **`tools/lean_sum.py` needed more than 12 GB** (one copy of the same list for each of 14,000 functions) and was stopped with 4 GB. Now one list for all: 0.9 GB, same content, same code.
+- The vector programs are cut out of the disc's program by position (`gate6/vuprog.json`), the order of the code comes from our profiles (`gate7/order/*.txt`: names and shares only).
+- **Clean folder from the repo's files, no translation, held to 4 processors and 4 GB: finished in 44 minutes**, most memory 1.56 GB (models). 27 of the minutes are the models.
+- Not tested: a fresh Windows without WSL, the downloads from the internet (addresses and versions checked, files taken from our copies), ffmpeg of Ubuntu.

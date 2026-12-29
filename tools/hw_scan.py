@@ -82,7 +82,7 @@ def convert(t, a):
 def text(t, a):
     m = re.search(rf'^ *// 0x{a:x}: .*\n((?:(?! *// 0x).*\n)*)', t, re.M); return m
 def places(files=None):
-    with Pool() as P: return [x for r in P.imap(one, files or sorted(p for m in ('main', 'ovl_gumibattle', 'ovl_gumimenu', 'ovl_movie', 'ovl_shop', 'ovl_title') for p in glob.glob(f'{R}/generated/{m}/*_0x*.cpp')), 50) for x in r]
+    with Pool(int(os.environ.get("KH2_JOBS") or 0) or None) as P: return [x for r in P.imap(one, files or sorted(p for m in ('main', 'ovl_gumibattle', 'ovl_gumimenu', 'ovl_movie', 'ovl_shop', 'ovl_title') for p in glob.glob(f'{R}/generated/{m}/*_0x*.cpp')), 50) for x in r]
 if __name__ == '__main__':
     import collections; n = collections.Counter(); odd = []; cache = {}
     if 'fix' in sys.argv:

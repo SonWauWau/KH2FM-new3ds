@@ -306,8 +306,9 @@ def main():
         for mm in (m, 'main'):
             i = bisect.bisect_right(order[mm], a) - 1
             if i >= 0 and a < order[mm][i] + 0x20000: return mm, order[mm][i]
+    sets = {m: frozenset(st[m] | st['main']) for m in MODS}      # one for all functions: one for each of them took 10 GB
     for rnd in range(2):                                                   # the second time with the addresses inside functions as entries
-        with Pool(10) as P: res = P.map(one if rnd else calls, [(m, f, frozenset(st[m] | st['main']), tuple(sorted(ents.get((m, int(f.rsplit('_0x', 1)[1][:-4], 16)), ()))), (m, int(f.rsplit('_0x', 1)[1][:-4], 16)) in el) for m, fs in files.items() for f in fs], 60)
+        with Pool(int(os.environ.get("KH2_JOBS") or 10)) as P: res = P.map(one if rnd else calls, [(m, f, sets[m], tuple(sorted(ents.get((m, int(f.rsplit('_0x', 1)[1][:-4], 16)), ()))), (m, int(f.rsplit('_0x', 1)[1][:-4], 16)) in el) for m, fs in files.items() for f in fs], 60)
         if rnd: break
         for m, a, ts, e in res:
             for t in ts:

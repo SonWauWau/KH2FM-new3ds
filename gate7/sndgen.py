@@ -1,6 +1,6 @@
 """Translates the PS2's sound program (LIBSSL.IRX, from the owner's disc) to C++ -> build/snd/ssl.cpp and build/snd/ssl.img. usage: sndgen.py
 Every function of the program becomes one C++ function; registers lie in struct R3; memory is the 2 MB of the sound processor. Contains game code: never share the output"""
-import sys,struct,os; sys.path[:0]=['/home/YOU/kh2-3ds/gate7','/home/YOU/kh2-3ds/gate3']; import irx
+import sys,struct,os; sys.path[:0]=[os.path.expanduser('~/kh2-3ds/gate7'),os.path.expanduser('~/kh2-3ds/gate3')]; import irx
 BASE=0x10000; b=irx.load(); img,e,seg,rel,info=irx.parse(b,BASE); raw,_,_,_,_=irx.parse(b,0); T=info[3]; W=lambda o: struct.unpack_from('<I',img,o)[0]
 E16=lambda x: x-0x10000 if x&0x8000 else x
 imp={}; stop=T

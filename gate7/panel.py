@@ -182,7 +182,9 @@ def kh_letters(k, h, base, wide=1, lean=.14, thick=1.25):
 def names(en=False):
     """command number -> kind (1 attack, 2 magic, 3 items, 4 drive, 5 summon, 6 change, 7 limit), German name"""
     sys.path[:0] = ['gate3', 'gate8']; import kh2fs as K, patch as PA, fill as F
-    b = PA.load(PA.D + 'German_RevFinal.kh2patch'); e = {e[0]: e for e in PA.entries(b)}[K.h32('msg/jp/sys.bar')]; x = F.text(F.fill('sys', K.read('msg/jp/sys.bar'), bytes(b[e[1]:e[1]+e[2]]), lambda w: None)) if False else F.text(bytes(b[e[1]:e[1]+e[2]])); 
+    if not os.path.exists('build/english/en.iso' if en else PA.D + 'German_RevFinal.kh2patch'): return {}      # without that translation: no names, the page shows its own words
+    
+    if not en: b = PA.load(PA.D + 'German_RevFinal.kh2patch'); e = {e[0]: e for e in PA.entries(b)}[K.h32('msg/jp/sys.bar')]; x = F.text(bytes(b[e[1]:e[1]+e[2]]))
     if en: import diff_iso as DI; e_ = DI.Disc('build/english/en.iso'); x = F.text(e_.get(e_.T[K.h32('msg/jp/sys.bar'), K.h16('msg/jp/sys.bar')]))
     T = dict(F.table(x)); inv = {}
     for ch, v in F.CODE.items(): inv.setdefault(v, ch)

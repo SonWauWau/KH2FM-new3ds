@@ -210,6 +210,7 @@ void* operator new(size_t n) { void* p = malloc(n ? n : 1); if (!p) no_memory(n,
 /* german.bin: the German files; english.bin: the English ones (gate8/german.py, gate8/english.py). Without either the game is the one on the disc: Japanese texts, English voices */
 static bool files_open(bool german)
 {
+    if (FILE* f = fopen(german ? FOLDER "german.idx" : FOLDER "english.idx", "rb")) fclose(f); else if (!german && lang.load(FOLDER "original.idx") && R_SUCCEEDED(FSUSER_OpenFileDirectly(&lang_file, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""), fsMakePath(PATH_ASCII, "/kh2/original.bin"), FS_OPEN_READ, 0))) return false; else { lang = Lang(); return false; }      /* original.bin: the disc as it is, only with our buttons */
     if (!lang.load(german ? FOLDER "german.idx" : FOLDER "english.idx")) return false; if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&lang_file, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""), fsMakePath(PATH_ASCII, german ? "/kh2/german.bin" : "/kh2/english.bin"), FS_OPEN_READ, 0))) { gm_latin = german ? 1 : 2; return true; } lang = Lang(); return false;
 }
 static void language(void)

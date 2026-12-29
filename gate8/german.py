@@ -35,7 +35,7 @@ def main(name='german', USE=USE):
     for k in K.idx: byhash[k[0]].append(k)
     def put(d, plain):
         nonlocal at; r = b'' if plain else pack(d); s = r or d; n = (len(s) + S - 1)//S; assert n <= 0x4000; f.write(s + bytes(-len(s) % S)); a = at; at += n; return (n - 1) | (0x4000 if r else 0), BASE + a - IMG, len(d)
-    texts = P.load(P.D + 'German_RevFinal.kh2patch'); place = {e[0]: e for e in P.entries(texts)}; other = lambda w: F.text((lambda e: bytes(texts[e[1]:e[1]+e[2]]))(place[K.h32('msg/jp/%s.bar' % w)]))
+    texts = P.load(P.D + 'German_RevFinal.kh2patch') if USE else None; place = {} if not USE else {e[0]: e for e in P.entries(texts)}; other = lambda w: F.text((lambda e: bytes(texts[e[1]:e[1]+e[2]]))(place[K.h32('msg/jp/%s.bar' % w)]))
     for p in USE:
         b = P.load(P.D + p + '.kh2patch')
         for h, o, cs, us, parent, link, packed, new in P.entries(b):

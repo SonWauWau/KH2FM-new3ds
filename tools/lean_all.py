@@ -13,7 +13,7 @@ if __name__ == '__main__':
     M = '-fno-math-errno -fno-trapping-math -frounding-math -DGM_LOCALS=1 '
     for m in ['main', 'ovl_gumibattle', 'ovl_gumimenu', 'ovl_movie', 'ovl_shop', 'ovl_title']:
         fs = sorted((f for f in glob.glob(f'{R}/generated/{m}/*_0x*.cpp') if 'gap_00367080' not in f), key=lambda f: int(f.rsplit('_0x', 1)[1][:-4], 16)); names = {**G.get('main', {}), **lean.names_of(fs)}; G.setdefault('main', names); G.update(names=names, summ=summ, mod=m)
-        with Pool(14) as P: res = P.map(one, fs, 50)
+        with Pool(int(os.environ.get("KH2_JOBS") or 14)) as P: res = P.map(one, fs, 50)
         good = []
         for p, t, e in res:
             if e: bad += 1; err[re.sub(r'0x\w+|\d+', 'N', e)[:90]] += 1; lost.append(p + ' ' + e)

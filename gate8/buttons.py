@@ -2,7 +2,7 @@
 fix(name, data) -> data with new buttons (or the same data). PLACES (gate8/buttons.json, made by find() from the disc): file -> [offset of the picture, x, y, w, h, kind, button]. The words of the game stay; own drawings, only colours of each picture's own list (colours hardly used make room)
 usage: buttons.py find | buttons.py show (build/x_buttons.png)"""
 import sys, os, re, json, struct, hashlib, numpy as np
-HERE = os.path.expanduser('~/kh2-3ds/'); sys.path[:0] = [HERE + x for x in ('gate3', 'gate7', 'build')]; import kh2fs as K, x_imgd as I
+HERE = os.path.expanduser('~/kh2-3ds/'); sys.path[:0] = [HERE + x for x in ('gate3', 'gate7', 'gate8', 'build')]; import kh2fs as K, x_imgd as I
 _cwd = os.getcwd(); OLD = K      # OLD: the owner's disc, the patterns come from there (K: the disc that is searched)
 if os.environ.get('KH2ISO'): import importlib.util as _u; _e = os.environ.pop('KH2ISO'); _s = _u.spec_from_file_location('kh2fs_old', HERE + 'gate3/kh2fs.py'); OLD = _u.module_from_spec(_s); _s.loader.exec_module(OLD); os.environ['KH2ISO'] = _e
 import panel; SET = os.environ.get('BUTTONS', ''); JSON = HERE + 'gate8/buttons%s.json' % SET; PLACES = json.load(open(JSON)) if os.path.exists(JSON) else {}; AUTO = HERE + 'gate8/buttons%s_auto.json' % SET; PICS, FILES = json.load(open(AUTO)) if os.path.exists(AUTO) else ({}, [])      # PICS: md5 of a picture -> its buttons, FILES: the disc's files with such pictures (find2)

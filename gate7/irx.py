@@ -1,5 +1,5 @@
 """The PS2's sound program (LIBSSL.IRX of the owner's disc): parts, places to be moved, the functions it needs from the system"""
-import sys,struct; sys.path[:0]=['/home/YOU/kh2-3ds/gate3']
+import sys,struct,os; sys.path[:0]=[os.path.expanduser('~/kh2-3ds/gate3')]
 def load(n='LIBSSL.IRX'):
     import kh2fs as K
     lsnoff,size=K.root[n] if not callable(K.root) else K.root()[n]

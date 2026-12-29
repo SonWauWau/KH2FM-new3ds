@@ -1,6 +1,6 @@
 """The game's movies (MPEG-2 on the owner's disc, OVL.IMG) -> build/game/movies.bin + movies.idx for the app: every picture 320 x 240 as ETC1 blocks, the sound as 48000 samples a second. movie.py list | movie.py all"""
-import sys,struct,subprocess,os; sys.path[:0]=['/home/YOU/kh2-3ds/gate3']; import kh2fs as K
-FF="/mnt/c/Program Files/TRCCCAP/ffmpeg.exe"
+import sys,struct,subprocess,os; sys.path[:0]=[os.path.expanduser('~/kh2-3ds/gate3')]; import kh2fs as K
+FF=os.environ.get('FFMPEG','ffmpeg')
 def entries():
     b=K.rd(*K.root['OVL.IDX']); o=K.root['OVL.IMG'][0]; L=[struct.unpack_from('<IHHII',b,4+16*k) for k in range(struct.unpack_from('<I',b)[0])]
     return [(h,c,o+off*2048,n) for h,c,_,off,n in L if K.rd(o+off*2048,4)==b'\0\0\1\xba']
@@ -34,9 +34,9 @@ def disc0(to):
         while left: b=f.read(min(left,1<<24)); o.write(b); left-=len(b)
         at=(a+n)*2048
     o.close(); open(os.path.join(os.path.dirname(to),'disc.idx'),'wb').write(struct.pack('<4sII',b'KD01',end//2048,len(H))+b''.join(struct.pack('<II',*x) for x in H)); print(os.path.getsize(to),'bytes,',len(H),'movies left out')
-def convert(out='/home/YOU/kh2-3ds/build/game/'):
+def convert(out=os.path.expanduser('~/kh2-3ds/build/game/')):
     """movies.bin: records of one picture and its sound; movies.idx: 'KM01', count, then name[8], first record, pictures"""
-    L='/mnt/c/Users/YOU/kh2_test/movie/'; C='C:\\Users\\YOU\\kh2_test\\movie\\'; os.makedirs(L,exist_ok=True); E={(h,c):(at,n) for h,c,at,n in entries()}; idx=[]; first=0; holes=[]
+    L=C=os.path.expanduser('~/kh2-3ds/build/movie_tmp/'); os.makedirs(L,exist_ok=True); E={(h,c):(at,n) for h,c,at,n in entries()}; idx=[]; first=0; holes=[]
     with open(out+'movies.bin.part','wb') as f:
         for nm in NAMES:
             p=f'zmovie/fm/{nm}.pss'; at,n=E[K.h32(p),K.h16(p)]; holes.append((at//2048,(n+2047)//2048)); v,a=split(at,n); open(L+'v.m2v','wb').write(v); open(L+'a.wav','wb').write(at3wav(a)); q=[FF,'-nostdin','-v','error','-y']

@@ -1,6 +1,6 @@
 """reads files straight out of the owner's ISO: KH2.IDX/KH2.IMG, BAR archives. Nothing is changed or downloaded."""
 import struct, os, re
-ISO = os.environ.get('KH2ISO') or '/home/YOU/KDH2 new 3ds port/KH2FM_clean.iso.iso'      # KH2ISO: another disc, for looking at it
+ISO = os.environ.get('KH2ISO') or os.path.expanduser('~/kh2-3ds/disc.iso')      # KH2ISO: another disc, for looking at it
 R = os.path.expanduser('~/kh2-3ds/')
 NAMES = R + 'external/OpenKh/OpenKh.Kh2/resources/kh2idx.txt'
 _f = open(ISO, 'rb')

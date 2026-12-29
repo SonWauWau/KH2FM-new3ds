@@ -16,11 +16,12 @@ if sys.argv[1:2] == ['profile']:
             if j >= 0: c[N[j]] += 1 if i == 0 else .2      # who only calls runs, too
     open(f'{D}{n}.raw', 'w').write('\n'.join(f'{v:.1f} {k}' for k, v in c.most_common())); print(n, len(c), 'functions'); sys.exit()
 c = collections.Counter()
-for f in sorted(glob.glob(D + '*.raw')):
+for f in sorted(glob.glob(D + '*.raw')) or sorted(glob.glob('gate7/order/*.txt')):      # gate7/order: the ones measured by us
     L = [l.split(' ', 1) for l in open(f)]; t = sum(float(v) for v, _ in L)
     for v, n in L: c[key(n.strip())] += float(v)/t
 arm = {}
-for l in open('build/game/kh2game.map') if os.path.exists('build/game/kh2game.map') else []:
+MAP = next((m for m in ('build/game/kh2game.map', 'build/gate5/kh2gate5.map') if os.path.exists(m)), None)
+for l in open(MAP) if MAP else []:
     if m := re.match(r' \.text\.(\S+)', l): arm.setdefault(key(m[1]), m[1])
 L = [arm[k] for k, _ in c.most_common() if k in arm]
 open('build/game/order.ld', 'w').write('.text : {\n KEEP(*(.crt0))\n KEEP(*(.init))\n' + ''.join(f' *(.text.{n})\n' for n in dict.fromkeys(L)) + '}\n'); print('order:', len(L), 'functions first,', len(c) - len(L), 'not found')

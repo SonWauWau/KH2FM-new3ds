@@ -3,7 +3,7 @@ usage: patch.py            what is in each file"""
 import struct, sys, os, glob, collections, mmap
 import numpy as np
 sys.path.insert(0, os.path.expanduser('~/kh2-3ds/gate3'))
-D = '/home/YOU/KDH2 new 3ds port/KH 2FM Deutsch patch/'
+D = os.path.expanduser('~/kh2-3ds/german_patch/')
 G = bytes([164,28,107,129,48,13,35,91,92,58,167,222,219,244,115,90,160,194,112,209,40,72,170,114,98,181,154,124,124,32,224,199,34,32,114,204,38,198,188,128,45,120,181,149,219,55,33,116,6,17,181,125,239,137,72,215,1,167,110,208,110,238,124,204])[::-1]
 X = bytes([0x58, 0x0c, 0xdd, 0x59, 0xf7, 0x24, 0x7f, 0x4f])[::-1]
 def load(f):
