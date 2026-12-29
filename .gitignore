@@ -21,3 +21,5 @@ results/
 *.raw
 __pycache__/
 *.pyc
+# only the few pictures of the front page
+!screenshots/*.png
