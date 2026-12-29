@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Your own disc of Kingdom Hearts II Final Mix -> everything for the SD card of a New 3DS / New 2DS, in the folder "output". Started by START_WINDOWS.bat or make_cia.sh.
 It can be stopped and started again at any time: finished steps are not done twice. All work happens in ~/kh2fm-build (KH2_WORK=folder: somewhere else).
-KH2_CACHE=folder: downloads are looked for there first. KH2_ONLY=check: only looks at your files"""
-import os, sys, json, time, shutil, struct, hashlib, subprocess, tarfile, zipfile, urllib.request, collections
+KH2_CACHE=folder: downloads are looked for there first. KH2_ONLY=check: only looks at your files.
+The Windows program (builder/) writes files.txt beside this file: game=, english=, german=, output= with Windows paths. Then these are taken instead of the folders input and output, and the work stops when the program is closed"""
+import os, sys, json, shlex, signal, threading, time, shutil, struct, hashlib, subprocess, tarfile, zipfile, urllib.request, collections
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); INPUT = HERE + '/input'; OUT = os.environ.get('KH2_OUTPUT') or HERE + '/output'
 W = os.path.abspath(os.path.expanduser(os.environ.get('KH2_WORK') or '~/kh2fm-build')); HOME = W + '/home'; R = HOME + '/kh2-3ds'; DL = W + '/downloads'; DONE = W + '/done'; LOGS = HERE + '/logs'
@@ -20,6 +21,7 @@ IMAGE = 'devkitpro/devkitarm'; LAYERS = [('ea5d3216df1fb580c54c016ee13ff58eb965c
 GITS = [('https://github.com/ran-j/PS2Recomp.git', 'd21b8ac6cdb50e76e9f5417619cc07d5b4b4dac9', R + '/external/PS2Recomp'), ('https://github.com/simd-everywhere/simde-no-tests.git', 'a532a12ca9bbdc5e6547eb602e6256b71a5377d4', HOME + '/XenonRecomp/thirdparty/simde')]
 CPU = os.cpu_count() or 2; RAM = os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')/2**30; JOBS = int(os.environ.get('KH2_JOBS') or max(1, min(CPU, int(RAM/1.2))))
 class Stop(Exception): pass
+PICKED = {}      # what was chosen in the Windows program
 def sha(f):
     h = hashlib.sha256()
     with open(f, 'rb') as s:
@@ -28,6 +30,25 @@ def sha(f):
 def show(p):
     """a folder the way the person at this PC knows it"""
     return p[5].upper() + ':\\' + p[7:].replace('/', '\\') if p.startswith('/mnt/') and p[6:7] == '/' else p
+def linux(p):
+    """D:\\folder -> /mnt/d/folder. A drive that was plugged in later is not there yet: it is added"""
+    if p[1:2] != ':': raise Stop('This place cannot be read from Linux: ' + p + '\nPlease copy the file to a folder on drive C: and choose it there.')
+    m = '/mnt/' + p[0].lower()
+    if not os.path.ismount(m): os.makedirs(m, exist_ok=True); subprocess.run(['mount', '-t', 'drvfs', p[0] + ':', m], capture_output=True)
+    return (m + '/' + p[2:].replace('\\', '/').strip('/')).rstrip('/')
+def picked():
+    global OUT
+    if not os.path.exists(HERE + '/files.txt'): return
+    for l in open(HERE + '/files.txt', encoding='utf-8-sig').read().splitlines():
+        k, _, v = l.partition('=')
+        if v: PICKED[k] = linux(v)
+    for k, v in PICKED.items():
+        if k != 'output' and not os.path.exists(v): raise Stop('This is not there any more: ' + show(v) + '\nPlease choose it again.')
+    OUT = PICKED.get('output') or OUT
+def wait_for_end():
+    """the Windows program holds our input open: when it is gone, everything we started has to stop, too"""
+    while os.read(0, 1): pass      # not sys.stdin: Python dies at its end when that is still being read
+    os.killpg(os.getpgrp(), signal.SIGKILL)
 def say(*a): print(*a, flush=True)
 def env(**k): return {**os.environ, 'HOME': HOME, 'DEVKITPRO': HOME + '/devkitpro', 'MAKEROM': HOME + '/ctrtools/makerom', 'PATH': W + '/bin:' + os.environ['PATH'], 'PYTHONDONTWRITEBYTECODE': '1', 'KH2_JOBS': str(JOBS), **k}
 def run(name, *cmds, **k):
@@ -53,8 +74,11 @@ KNOWN = 'Tested: the English patch by Crazycatz00, v0.99.15222.0425r. For German
 def known(i): return i.sum('KH2.IDX') == ENGLISH or os.environ.get('KH2_TRY')      # KH2_TRY=1: take another translated copy all the same
 def look():
     """what is in the folder input? -> the disc, the English copy, the folder with the German patch"""
-    os.makedirs(INPUT, exist_ok=True); disc = english = german = None; notes = []; chd = []
-    for d, _, F in os.walk(INPUT):
+    disc = english = german = None; notes = []; chd = []
+    if not PICKED: os.makedirs(INPUT, exist_ok=True); places = os.walk(INPUT)
+    else: places = [(os.path.dirname(PICKED[k]), [], [os.path.basename(PICKED[k])]) for k in ('game', 'english') if k in PICKED] + ([x for x in os.walk(PICKED['german']) if any(f.endswith('.kh2patch') for f in x[2])] if 'german' in PICKED else [])
+    if 'german' in PICKED and len(places) == ('game' in PICKED) + ('english' in PICKED): notes.append('There are no .kh2patch files in the folder you chose for German')
+    for d, _, F in places:
         if {g + '.kh2patch' for g in GERMAN} <= set(F): german = d
         elif any(f.endswith('.kh2patch') for f in F): notes.append('There are .kh2patch files, but not all six of the German patch: ' + ', '.join(g for g in GERMAN if g + '.kh2patch' not in F) + ' missing')
         for f in sorted(F):
@@ -62,6 +86,7 @@ def look():
             if f.lower().endswith('.chd'): chd.append(p); continue
             if os.path.getsize(p) < 1 << 30: 
                 if f.lower().endswith(('.zip', '.7z', '.rar')): notes.append(f'"{f}" is packed: unpack it first')
+                elif PICKED and not f.endswith('.kh2patch'): notes.append(f'"{f}" is too small to be the disc')
                 continue
             if f.lower().endswith(('.zip', '.7z', '.rar')): notes.append(f'"{f}" is packed: unpack it first'); continue
             try: i = Iso(p)
@@ -136,7 +161,7 @@ def step_models():
     with ThreadPoolExecutor(max(1, min(CPU, int(RAM/.4)))) as P:      # they need little memory
         for _ in P.map(one, todo):
             n += 1
-            if time.time() - last > 20: last = time.time(); say(f'      {n} of {len(todo)}, at most {max(1, round((last - t0)/n*(len(todo) - n)/60))} min left')
+            if time.time() - last > 20: last = time.time(); say(f'      {n} of {len(todo)}' + (f', at most {max(1, round((last - t0)/n*(len(todo) - n)/60))} min left' if n > 100 else ''))
     if bad: open(LOGS + '/models.txt', 'w').write('\n'.join(f'{x}: {e}' for x, e in bad)); raise Stop(f'{len(bad)} models could not be converted, the first one: {bad[0][0]}\n{bad[0][1]}\nAll of them are in logs/models.txt. Start again to try only these.')
     run('models', 'mkdir -p build/game', 'python3 gate7/pack.py')
 def step_movies(): run('movies', 'mkdir -p build/game build/movie_tmp', 'g++ -O2 -o build/game/etcenc gate7/etcenc.cpp', 'python3 gate7/movie.py all', 'python3 gate7/movie.py disc0 $PWD/build/game/disc.0')
@@ -148,7 +173,7 @@ def step_card():
     for f in os.listdir(OUT + '/kh2'):      # card.sh leaves files alone that have the right size: an older one must not stay
         a, b = f'{OUT}/kh2/{f}', f'{R}/build/game/{f}'
         if f.endswith('.part') or (os.path.exists(b) and os.path.getmtime(b) > os.path.getmtime(a)): os.remove(a)
-    run('card', f"bash gate7/card.sh '{OUT}'")
+    run('card', 'bash gate7/card.sh ' + shlex.quote(OUT))
 def link(to, at):
     if os.path.lexists(at): os.remove(at)
     if to: os.symlink(to, at)
@@ -162,15 +187,18 @@ def code(*dirs):
 def main():
     say('\n  KINGDOM HEARTS II FINAL MIX for New 3DS / New 2DS\n  builds your own app from your own disc\n')
     if ' ' in W: raise Stop('The work folder must not have a space in its name: ' + W)
-    say('Looking at your files in the folder "input" ...'); os.makedirs(W, exist_ok=True); disc, english, german, notes = look()
+    picked(); say('Looking at your files ...'); os.makedirs(W, exist_ok=True); os.makedirs(OUT, exist_ok=True); disc, english, german, notes = look()
     for n in notes: say('   ! ' + n)
+    for k, x, n in (('english', english, 'English'), ('german', german, 'German')):      # chosen, but no good: say so now and not after an hour
+        if k in PICKED and disc and not x: raise Stop(f'What you chose for {n} cannot be used, the line with the ! above says why. Choose another one, or leave {n} empty.')
+    if not disc and PICKED: raise Stop('The game you chose is not the right one. It must be the .iso of the Japanese "Kingdom Hearts II Final Mix" (SLPM-66675), not patched. The line with the ! above says what is wrong with it.')
     if not disc: raise Stop('I did not find the game. Put the .iso of the Japanese "Kingdom Hearts II Final Mix" (SLPM-66675, not patched) into this folder:\n   ' + show(INPUT) + '\nThe name of the file does not matter. Then start again.' + ('\n(The unpatched disc is needed even with a translation: the app is made from it.)' if english or notes else ''))
     say(f'   Game:    {os.path.basename(disc)}   OK'); say('   English: ' + ('yes' if english else 'no (put a copy with the English patch by Crazycatz00 beside it, .iso or .chd)')); say('   German:  ' + ('yes' if german else 'no (put the six .kh2patch files of the German patch beside it)'))
     if not english and not german: say('   Without a translation the menus and texts are Japanese (the voices are English).')
     if os.environ.get('KH2_ONLY') == 'check': return
     real = '/mnt/c' if 'microsoft' in os.uname().release.lower() and os.path.isdir('/mnt/c') and not W.startswith('/mnt/') else W; needs = collections.Counter()      # inside Windows the disk of Linux only looks big: what counts is drive C:
     if not os.path.exists(DONE + '/models'): needs[real] += 16
-    if not os.path.exists(OUT + '/kh2/models.bin'): needs[real if os.stat(HERE).st_dev == os.stat(real).st_dev else HERE] += 8
+    if not os.path.exists(OUT + '/kh2/models.bin'): needs[real if os.stat(OUT).st_dev == os.stat(real).st_dev else OUT] += 8
     for d, need in needs.items():
         if (f := shutil.disk_usage(d).free/2**30) < need: raise Stop(f'Not enough room: {need} GB are needed on {"drive C:" if d == "/mnt/c" else show(d)}, {f:.0f} GB are free')
     if RAM < 3.5: say(f'   ! Only {RAM:.1f} GB of memory for this. It may be too little: close other programs. A PC with 8 GB or more is better.')
@@ -199,6 +227,7 @@ def main():
         say(f'[{i + 1:2}/{len(steps)}] {t} ...'); s = time.time(); again |= n in ('recompiler', 'program', 'translate', 'lean', 'sound'); os.path.exists(d) and os.remove(d); f(); key and open(d, 'w').write(key); say(f'      done, {(time.time() - s)/60:.1f} min')
     say(f'\n  FINISHED after {(time.time() - t0)/60:.0f} minutes.\n\n  Now copy BOTH folders from here onto the SD card of your 3DS (to the top, not into another folder):\n     {show(OUT + '/cias')}\n     {show(OUT + '/kh2')}\n  Then install cias/kh2game.cia with FBI. The rest is in the README.\n  Keep these files to yourself: they contain the game.\n')
 if __name__ == '__main__':
+    if os.path.exists(HERE + '/files.txt') and os.environ.get('KH2_WINDOW'): os.getpgrp() == os.getpid() or os.setpgid(0, 0); threading.Thread(target=wait_for_end, daemon=True).start()
     try: main()
     except Stop as e: say('\n  STOPPED\n  ' + str(e).replace('\n', '\n  ') + '\n'); sys.exit(1)
     except KeyboardInterrupt: say('\n  Stopped by you. Start again to go on where it was.\n'); sys.exit(1)

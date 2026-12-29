@@ -9,7 +9,7 @@ if [ -n "$miss" ] && [ -z "$FFMPEG" -o "$miss" != " ffmpeg" ]; then
     echo "Installing what is missing:$miss"
     command -v apt-get > /dev/null || { echo "Please install these yourself, then start again:$miss"; exit 1; }
     S=""; [ "$(id -u)" = 0 ] || { S=sudo; echo "(Linux may ask for your password now. You do not see it while typing.)"; }
-    $S apt-get update -q > /dev/null; DEBIAN_FRONTEND=noninteractive $S apt-get install -y -q $miss > /dev/null || { echo "The installation failed. Is the internet working?"; exit 1; }
+    $S apt-get update -q > /dev/null < /dev/null; DEBIAN_FRONTEND=noninteractive $S apt-get install -y -q $miss > /dev/null < /dev/null || { echo "The installation failed. Is the internet working?"; exit 1; }
 fi
-fc-list 2> /dev/null | grep -qi "ubuntu" || { S=""; [ "$(id -u)" = 0 ] || S=sudo; DEBIAN_FRONTEND=noninteractive $S apt-get install -y -q fonts-ubuntu fontconfig > /dev/null 2>&1; }      # the letters on the buttons; without it another font is taken
+fc-list 2> /dev/null | grep -qi "ubuntu" || { S=""; [ "$(id -u)" = 0 ] || S=sudo; DEBIAN_FRONTEND=noninteractive $S apt-get install -y -q fonts-ubuntu fontconfig > /dev/null 2>&1 < /dev/null; }      # the letters on the buttons; without it another font is taken
 exec python3 make_cia.py

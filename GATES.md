@@ -780,3 +780,11 @@ App: `gate7/` -> `build/game/kh2game.cia`. Files beside it: `sdmc:/kh2/` (disc.i
 - The vector programs are cut out of the disc's program by position (`gate6/vuprog.json`), the order of the code comes from our profiles (`gate7/order/*.txt`: names and shares only).
 - **Clean folder from the repo's files, no translation, held to 4 processors and 4 GB: finished in 44 minutes**, most memory 1.56 GB (models). 27 of the minutes are the models.
 - Not tested: a fresh Windows without WSL, the downloads from the internet (addresses and versions checked, files taken from our copies), ffmpeg of Ubuntu.
+
+### The Windows program (2026-12-29, `builder/`)
+- `KH2FM-Builder-windows-x86_64.exe` (0.8 MB): a window around `make_cia.py`, the project is packed inside. `builder/build_exe.sh` makes it with the C# compiler that is part of Windows. It still needs WSL, and installs it if missing.
+- What it unpacks lies in `%USERPROFILE%\KH2FM-Builder`, **not in AppData**: for programs started out of a Store app Windows puts AppData somewhere else without saying so, and Linux does not find it.
+- The window holds the input of the Linux side open. When it is gone (Stop, closed, killed), the build ends its whole process group: 0 programs left each time. Reading that input must be `os.read`, with `sys.stdin` Python died at its end and a good build counted as failed.
+- Test through the window: both languages, paths with spaces, an umlaut and an apostrophe; result the same to the byte (English, movies, disc, models list), app in the emulator 99.0 % on time. Wrong game, small file, wrong English copy, no Linux: each says what to do.
+- Copying to a pretend card: all files the same, save, `session.bin` and other apps untouched, second time nothing copied. It only offers removable drives with the folder "Nintendo 3DS" and refuses anything but FAT32.
+- Not tested: a real card, a PC without WSL, the downloads, Ubuntu's own ffmpeg.

@@ -1,7 +1,7 @@
 #!/bin/bash
 # publish.sh FOLDER: copies our own code, tools and notes into the folder of the GitHub repo. Nothing of the game, nothing built, nothing of the German patch. Names of folders on this computer become YOU
 cd ~/kh2-3ds; O=${1:?folder}; mkdir -p "$O"; find "$O" -mindepth 1 -maxdepth 1 ! -name .git ! -name README.md ! -name .gitignore ! -name .gitattributes ! -name screenshots -exec rm -rf {} +
-tar c --exclude=__pycache__ --exclude='*.pyc' --exclude=gate7/art --exclude=gate8/numbers_de.py --exclude='*.keys' --exclude='*.warp' --exclude='*.scr' gate2 gate3 gate4 gate5 gate6 gate7 gate8 tools patches GATES.md make_cia.py make_cia.sh START_WINDOWS.bat | tar x -C "$O"
+tar c --exclude=__pycache__ --exclude='*.pyc' --exclude=gate7/art --exclude=gate8/numbers_de.py --exclude='*.keys' --exclude='*.warp' --exclude='*.scr' gate2 gate3 gate4 gate5 gate6 gate7 gate8 tools patches builder GATES.md make_cia.py make_cia.sh START_WINDOWS.bat | tar x -C "$O"
 mkdir -p "$O/input"; printf 'Put your files in here, then start the build (see the README):\n\n1. The game: the .iso of the Japanese Kingdom Hearts II Final Mix (SLPM-66675), not patched. Needed.\n2. English, if you want it: a second copy with the English patch by Crazycatz00 (.iso or .chd).\n3. German, if you want it: the six .kh2patch files of the German patch.\n\nThe names of the discs do not matter. Files in this folder are never uploaded by git.\n' > "$O/input/PUT_YOUR_ISO_HERE.txt"
 grep -rIl YOU "$O" --exclude-dir=.git | tr '\n' '\0' | xargs -0 -r sed -i "s/YOU/YOU/g; s/a second player/a second player/g; s/a second player/a second player/g"
 # the guard: only text, small, and no file that is part of the game. Allowed besides: a few screenshots for the front page

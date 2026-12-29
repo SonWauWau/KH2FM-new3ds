@@ -5,7 +5,7 @@ Tools and our own code to run **your own** copy of Kingdom Hearts II Final Mix (
 > **There is no game in here.** No ISO, no finished app (.cia), no translated game code, no graphics, sounds, texts or movies from the game's files (only a few screenshots on this page), and no files from fan translations. All of that is created only on your own PC from your own disc.
 > Kingdom Hearts belongs to Square Enix and Disney. This is a private fan project with no connection to Square Enix, Disney, Sony or Nintendo.
 
-**Want to play? Go to [Make your own app, step by step](#make-your-own-app-step-by-step).** You put your disc image into a folder, double-click one file and wait.
+**Want to play? Go to [Make your own app, step by step](#make-your-own-app-step-by-step).** You choose your disc image in a small Windows program, press Start and wait.
 
 ## Screenshots
 
@@ -55,36 +55,35 @@ Without a translation the texts are Japanese and the voices are English. You can
 
 We cannot give you the game or the patches, and please do not ask for them in the issues.
 
-### Step 1: Download this project
+### Step 1: Download the Builder
 
-1. On this page click the green button **Code**, then **Download ZIP**.
-2. Right-click the ZIP, choose **Extract all**.
+Get **`KH2FM-Builder-windows-x86_64.exe`** from the [newest release](https://github.com/SonWauWau/KH2FM-new3ds/releases/latest) (under "Assets") and start it.
 
-### Step 2: Put your files into the folder `input`
+Windows says "Windows protected your PC"? That comes with every small program that has no paid signature. Click **More info**, then **Run anyway**. If you would rather not run a downloaded program: everything in it is in this repo, see [Without the .exe](#without-the-exe).
 
-Open the unpacked folder, there is a folder called `input`. Copy the `.iso` into it, and the translations if you have them. The names of the files do not matter. It should look like this:
+### Step 2: Choose your files
 
-```
-input
- ├─ my game.iso              the Japanese disc, needed
- ├─ my game english.chd      only for English
- └─ german                   only for German, the six .kh2patch files
-```
+1. **The game:** the `.iso` of the Japanese disc. This one is needed.
+2. **English**, if you want it: the copy with the English patch, `.iso` or `.chd`.
+3. **German**, if you want it: the folder with the six `.kh2patch` files.
+4. **Where to put the result:** any folder with 8 GB of room.
 
-### Step 3: Double-click `START_WINDOWS.bat`
+You can also drag the files into the fields.
 
-- Windows says "Windows protected your PC"? Click **More info**, then **Run anyway**.
-- **The first time** it may install Linux inside Windows (WSL, a part of Windows made by Microsoft). Click **Yes** when Windows asks. If it tells you to restart the PC, do so and double-click `START_WINDOWS.bat` again.
+### Step 3: Press Start and wait
+
+- **The first time** it may ask to install Linux inside Windows (WSL, a part of Windows made by Microsoft). Say yes. If it tells you to restart the PC, do so, open the Builder again and press Start. It remembers your files.
 - It checks your files first and tells you if something is wrong with them.
-- Now wait. It took 20 minutes on a fast PC (16 threads) and 45 minutes in a test with 4 cores and 4 GB of memory. The first time comes the download on top (about 250 MB, and Linux if it is missing). Slow PCs and hard disks can take longer.
-- You may close the window at any time. Double-click again and it goes on where it stopped.
-
-When you read **FINISHED**, a folder called `output` opens.
+- It took 20 minutes on a fast PC (16 threads) and 45 minutes in a test with 4 cores and 4 GB of memory. The first time comes the download on top (about 250 MB, and Linux if it is missing). Slow PCs and hard disks can take longer.
+- You may stop it or close it at any time. The next time it goes on where it was.
 
 ### Step 4: Copy it onto the SD card
 
 1. Switch the 3DS off, put its SD card into your PC.
-2. Copy **both** folders from `output` onto the card: `cias` and `kh2`. Put them at the top of the card, not inside another folder. If Windows asks whether to merge folders, say yes.
+2. Press **Copy to SD card...**, choose the card, press **Copy**. Nothing on the card is deleted and your saves stay as they are.
+3. Eject the card in Windows, put it back into the 3DS.
+
+Your card is not in the list? Press **Open the result** and copy **both** folders, `cias` and `kh2`, to the top of the card yourself, not inside another folder:
 
 ```
 SD card
@@ -94,8 +93,6 @@ SD card
  │   ├─ disc.0, disc.1, models.bin, movies.bin, ...
  └─ (everything that was there before)
 ```
-
-3. Eject the card in Windows, put it back into the 3DS.
 
 ### Step 5: Install it on the 3DS
 
@@ -109,26 +106,28 @@ To quit, hold **START + SELECT** for one second.
 
 | What you see | What to do |
 |---|---|
-| "I did not find the game" | The `.iso` is not in `input`, is still packed (`.zip`, `.7z`, `.rar`), or is another version. Lines with a `!` above it say which |
-| "is Final Mix, but changed by a patch" | You need the disc as it was sold, without any patch. The patched copy is only an extra |
-| "Could not download" | Check your internet connection and start again |
-| "Not enough room" | Make room on the drive it names and start again |
-| The window closes or the PC was switched off | Double-click `START_WINDOWS.bat` again, it goes on |
+| "The game you chose is not the right one" | It must be the Japanese disc as it was sold, without any patch, unpacked (not `.zip`, `.7z`, `.rar`). The line with a `!` says what is wrong |
+| "This place cannot be read from Linux" | Copy the file to a folder on drive C: and choose it there |
+| "Could not download" | Check your internet connection and press Start again |
+| "Not enough room" | Make room on the drive it names and press Start again |
 | Installing Linux fails, or something about "virtualization" | Virtualization is switched off in your PC's BIOS. Search the internet for the name of your PC and "enable virtualization", then try again |
-| "This step failed" | Start it once more. If it fails at the same place, open an issue with the text you see and the file it names in `logs`. Never attach files from `input` or `output` |
+| "This step failed" | Press Start once more. If it fails at the same place, open an issue with the text you see and the file it names (button **Logs**). Never attach your disc, the patches or the result |
+| "The card must be FAT32" | The 3DS cannot read this card. Use the card that is normally in your 3DS |
 | No sound on the 3DS | Step 5, point 2 |
 | The app says that files are missing | The folder `kh2` is not at the top of the card, or not everything was copied. Copy it again |
 | It is slow in big fights | Known, see [What works](#what-works). On the lower screen under OPTIONS, "Sharper picture" off and "Automatic speed" on help |
 
-**New version of this project?** Download it, move your `input` folder into the new one and start again. Only what changed is built again. Then copy `cias` and `kh2` onto the card again. Your saves are in `kh2/save` on the card: do not delete the folder `kh2` there, only copy over it.
+**New version?** Download the new Builder and press Start, your files are remembered. Only what changed is built again. Then copy it onto the card again. Your saves are in `kh2/save` on the card: do not delete the folder `kh2` there.
 
-**Need the room back?** The work folder is inside Linux. When all is done you can delete it: open the Windows start menu, type `cmd`, press Enter, and enter `wsl -d Ubuntu-24.04 -u root rm -rf /root/kh2fm-build`. The next build then starts from zero.
+**Need the room back?** The Builder keeps its things in the folder `KH2FM-Builder` in your user folder, and its work (about 12 GB) inside Linux. If you use that Linux for nothing else, open the Windows start menu, type `cmd`, press Enter, and enter `wsl --unregister Ubuntu-24.04`. **This deletes the whole Linux and everything in it.** The next build then starts from zero.
 
-**Please keep `output` to yourself.** It contains the game. Do not upload or share it.
+**Please keep the result to yourself.** It contains the game. Do not upload or share it.
 
-### Linux
+### Without the .exe
 
-Put your files into `input` as above, then:
+**Windows:** click the green button **Code** on this page, then **Download ZIP**. Unpack it, put your files into the folder `input` and double-click `START_WINDOWS.bat`. The result is in the folder `output`.
+
+**Linux:** put your files into `input`, then:
 
 ```bash
 ./make_cia.sh
@@ -136,9 +135,18 @@ Put your files into `input` as above, then:
 
 On Ubuntu and Debian it installs what is missing (it asks for your password), on others it tells you what to install. The work folder is `~/kh2fm-build`.
 
+```
+input
+ ├─ my game.iso              the Japanese disc, needed
+ ├─ my game english.chd      only for English
+ └─ german                   only for German, the six .kh2patch files
+```
+
 ## For developers
 
 `make_cia.py` runs all steps one after the other and is the best place to see how things fit together. It fetches PS2Recomp, devkitARM, makerom and a few lists at fixed versions and checks every file. The scripts expect the project at `~/kh2-3ds`; `make_cia.py` gives them a home folder of their own, so nothing else on your PC is touched. Where a path in a test tool says `YOU`, put your own user name.
+
+`builder/` is the Windows program, a window around `make_cia.py` with this project packed into it. `builder/build_exe.sh` makes it in WSL with the C# compiler that is part of Windows.
 
 | Folder | Contents |
 |---|---|
@@ -151,6 +159,7 @@ On Ubuntu and Debian it installs what is missing (it asks for your password), on
 | `gate6/` | graphics: the PS2's vector unit and drawing commands on the 3DS chip |
 | `gate7/` | the app: picture, sound, movies, lower screen |
 | `gate8/` | languages and button pictures |
+| `builder/` | the Windows program |
 | `GATES.md` | measurements, rules of the graphics chip, decisions |
 
 Not included: our artwork for the lower screen (without it the app draws a plainer one) and our own German texts for places the German patch leaves empty (`gate8/numbers_de.py`). Some strings in the code are German on purpose: they are what the app shows in its German mode.
