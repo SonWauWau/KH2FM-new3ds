@@ -79,6 +79,11 @@ R['BTN'] = [(156, y, 160, 37) for y in (39, 78, 117, 155, 194)]; R['ROW'] = [(15
 OPT = [('Bilder pro Sekunde', '30', '60'), ('FPS-Anzeige', 'An', 'Aus'), ('Bildgröße', 'Original', 'Breit'), ('Schärferes Bild', 'An', 'Aus'), ('Tempo-Automatik', 'An', 'Aus')]
 R['OPT_A'] = [(176, 43 + i*30, 68, 24) for i in range(5)]; R['OPT_B'] = [(246, 43 + i*30, 68, 24) for i in range(5)]; R['METER'] = [(4, 194, 312, 43)]; R['SYS'] = [(200, 63 + i*42, 112, 38) for i in range(3)]; R['INFO'] = [(8, 194, 304, 40)]
 KEYS = (('Schiebepad', 'laufen'), ('C-Stick', 'Kamera'), ('A', 'bestätigen, angreifen'), ('B', 'springen, zurück'), ('X', 'Reaktion'), ('Y', 'blocken, rollen'), ('Kreuz', 'im Menü wählen'), ('R', 'Ziel festhalten'), ('L', 'Schnellmenü'), ('START', 'Pause'))
+ENG = False      # the English pages: the same pictures with other words
+WORD = {'ZURÜCK': 'BACK', 'STEUERUNG': 'CONTROLS', 'SPIEL': 'GAME', 'ICH-SICHT': '1ST PERSON', 'BEENDEN': 'QUIT', 'Bilder pro Sekunde': 'Frames per second', 'FPS-Anzeige': 'FPS display', 'An': 'On', 'Aus': 'Off', 'Bildgröße': 'Picture size', 'Breit': 'Wide', 'Schärferes Bild': 'Sharper picture', 'Tempo-Automatik': 'Automatic speed',
+    'Schiebepad': 'Circle Pad', 'laufen': 'move', 'Kamera': 'camera', 'bestätigen, angreifen': 'confirm, attack', 'springen, zurück': 'jump, back', 'Reaktion': 'reaction', 'blocken, rollen': 'guard, roll', 'Kreuz': 'D-Pad', 'im Menü wählen': 'choose in menus', 'Ziel festhalten': 'lock on', 'Schnellmenü': 'shortcuts'}
+SAME = {'PARTY', 'PAUSE', 'Original', '30', '60', 'C-Stick', 'A', 'B', 'X', 'Y', 'R', 'L', 'START', 'Pause', *TABS, *(b[0] for b in BUTTONS)}
+def tr(t): return t if not ENG or t in SAME else WORD[t]
 def page(k, lit):
     p = Pen(W, H); ground(p)
     if k == 0: tabs(p, 0); frame(p, 2, 38, 150, 170, 'PARTY'); [button(p, r, '', i, lit) for r, (t, i) in zip(R['BTN'], BUTTONS)]      # the words are written by the program: the game changes them (in a Drive the last one ends it)
@@ -154,8 +159,8 @@ def words(pages):
             wipe(8, 184, 61, 187)
             for i, (a_, b_) in enumerate(KEYS): S.append((9, 72 + i*12.4, a_, 1, (255, 226, 130), False, .95)); S.append((80, 72 + i*12.4, b_, 1, (255, 255, 255), False, .95))
         Q = 4; p = Pen(W*Q, H*Q); p.scale(Q, Q)
-        for x, y, t, q, c, mid, wide in S: kh(p, x, round(y), t, 7.15*q, c, mid=mid, wide=wide, lean=.14, thick=1.25, rim=1.8)
-        for x, y, t, high, c, low, mid in L: kh(p, x, y, t, high, c, low, mid=mid)
+        for x, y, t, q, c, mid, wide in S: kh(p, x, round(y), tr(t), 7.15*q, c, mid=mid, wide=wide, lean=.14, thick=1.25, rim=1.8)
+        for x, y, t, high, c, low, mid in L: kh(p, x, y, tr(t), high, c, low, mid=mid)
         m = p.array().astype('f4').reshape(H, Q, W, Q, 4).mean((1, 3)); a = a*(1 - m[..., 3:]/255) + m[..., :3]; o.append(np.clip(a, 0, 255).astype('u1'))
     return o
 def pack(a): c = a.astype('u4'); v = ((c[..., 0] >> 3 << 11) | (c[..., 1] >> 2 << 5) | c[..., 2] >> 3).astype('<u2'); return v[::-1].T.copy()
@@ -174,26 +179,31 @@ def kh_letters(k, h, base, wide=1, lean=.14, thick=1.25):
         if u != ' ': kh(p, 0, base, u, 7.15*k, edge=None, wide=wide, lean=lean, thick=thick)
         m = p.array()[..., 3].astype('f4').reshape(h, Q, n + pad, Q).mean((1, 3)); m = np.clip(m*1.2, 0, 255).astype('u1'); o.append((n, m[::-1].T.tobytes()))
     return h | pad << 16, base, o
-def names():
+def names(en=False):
     """command number -> kind (1 attack, 2 magic, 3 items, 4 drive, 5 summon, 6 change, 7 limit), German name"""
     sys.path[:0] = ['gate3', 'gate8']; import kh2fs as K, patch as PA, fill as F
-    b = PA.load(PA.D + 'German_RevFinal.kh2patch'); e = {e[0]: e for e in PA.entries(b)}[K.h32('msg/jp/sys.bar')]; x = F.text(F.fill('sys', K.read('msg/jp/sys.bar'), bytes(b[e[1]:e[1]+e[2]]), lambda w: None)) if False else F.text(bytes(b[e[1]:e[1]+e[2]])); T = dict(F.table(x)); inv = {}
+    b = PA.load(PA.D + 'German_RevFinal.kh2patch'); e = {e[0]: e for e in PA.entries(b)}[K.h32('msg/jp/sys.bar')]; x = F.text(F.fill('sys', K.read('msg/jp/sys.bar'), bytes(b[e[1]:e[1]+e[2]]), lambda w: None)) if False else F.text(bytes(b[e[1]:e[1]+e[2]])); 
+    if en: import diff_iso as DI; e_ = DI.Disc('build/english/en.iso'); x = F.text(e_.get(e_.T[K.h32('msg/jp/sys.bar'), K.h16('msg/jp/sys.bar')]))
+    T = dict(F.table(x)); inv = {}
     for ch, v in F.CODE.items(): inv.setdefault(v, ch)
     inv[0xE0] = 'Ö'
+    if en: inv[0xEC] = "'"
     def show(i):
         if i not in T: return ''
         s = F.message(x, i); o = ''; k = 0
         while s[k]: c = s[k]; n = 2 if 0x19 <= c < 0x20 else 1 + F.ARGS.get(c, 0); o += inv.get(c, '') if n == 1 else ''; k += n
-        return o.replace('~', ' ').replace('=', '-').replace('|', ' ').strip()
+        return o.replace('~', '-' if en else ' ').replace('=', '-').replace('|', ' ').strip()
     c = [x for t, k, x in K.bar(K.read('03system.bin')) if k == 'cmd'][0]; o = {}
     for i in range(struct.unpack_from('<I', c, 4)[0]): r = c[8 + 48*i:56 + 48*i]; t = show(struct.unpack_from('<I', r, 8)[0] & 0x7FFF); o[struct.unpack_from('<H', r)[0]] = (r[7], t if all(q in LETTERS for q in t) else ''.join(q for q in t if q in LETTERS))
     return {k: v for k, v in o.items() if v[1]}
 if __name__ == '__main__':
-    OUT = 'build/game/romfs/' if len(sys.argv) < 2 else sys.argv[1]
-    pages = art() if os.path.exists(ART) else [page(k, l) for k in range(4) for l in (0, 1)]; pages = words(pages); f = open(OUT + 'panel.bin', 'wb'); fonts = [kh_letters(1, 15, 11), kh_letters(1.25, 18, 14, .98), kh_letters(1.85, 23, 18), kh_letters(3.1, 38, 29, .8)]; f.write(struct.pack('<4sII', b'KHP1', len(pages), len(fonts)))
+    OUT = 'build/game/romfs/' if len(sys.argv) < 2 or sys.argv[1] == '-en' else sys.argv[1]
+    pages = art() if os.path.exists(ART) else [page(k, l) for k in range(4) for l in (0, 1)]; blank = pages; pages = words(blank); f = open(OUT + 'panel.bin', 'wb'); fonts = [kh_letters(1, 15, 11), kh_letters(1.25, 18, 14, .98), kh_letters(1.85, 23, 18), kh_letters(3.1, 38, 29, .8)]; f.write(struct.pack('<4sII', b'KHP1', len(pages), len(fonts)))
     for h, b, o in fonts: f.write(struct.pack('<4I', h, b, len(o), sum(len(d) for n, d in o)) + b''.join(struct.pack('<H', n) for n, d in o) + bytes(len(o)*2 % 4) + b''.join(d for n, d in o) + bytes(-sum(len(d) for n, d in o) % 4))
     for a in pages: f.write(pack(a).tobytes())
-    f.close(); open('build/game/panel_rects.h', 'w').write('/* made by gate7/panel.py */\nstruct Rect_ { short x, y, w, h; };\n' + ''.join('static const Rect_ R_%s[] = {%s};\n' % (k, ', '.join('{%d, %d, %d, %d}' % r for r in v)) for k, v in R.items()) + 'static const char32_t LETTERS_[] = U"%s";\n' % ''.join(c if c not in '"\\' else '\\' + c for c in LETTERS))
+    f.close(); ENG = True; more = words(blank); g = open(OUT + 'panel_en.bin', 'wb'); b_ = open(OUT + 'panel.bin', 'rb').read(); g.write(b_[:len(b_) - len(pages)*W*H*2] + b''.join(pack(a).tobytes() for a in more)); g.close(); open('build/game/panel_rects.h', 'w').write('/* made by gate7/panel.py */\nstruct Rect_ { short x, y, w, h; };\n' + ''.join('static const Rect_ R_%s[] = {%s};\n' % (k, ', '.join('{%d, %d, %d, %d}' % r for r in v)) for k, v in R.items()) + 'static const char32_t LETTERS_[] = U"%s";\n' % ''.join(c if c not in '"\\' else '\\' + c for c in LETTERS))
     N = names(); s = b''.join(struct.pack('<HBB', k, v[0], len(v[1].encode())) + v[1].encode() for k, v in sorted(N.items())); open('build/game/romfs/names.bin', 'wb').write(struct.pack('<4sI', b'KHN1', len(N)) + s)
+    N2 = names(True); s = b''.join(struct.pack('<HBB', k, v[0], len(v[1].encode())) + v[1].encode() for k, v in sorted(N2.items())); open('build/game/romfs/names_en.bin', 'wb').write(struct.pack('<4sI', b'KHN1', len(N2)) + s); print(len(N2), 'English names:', [v[1] for k, v in sorted(N2.items())][:40])
+    if '-en' in sys.argv: pages = more
     sheet = np.concatenate([np.concatenate(pages[i:i+2], 1) for i in range(0, 8, 2)], 0)[..., :3]; import zlib
     raw = b''.join(b'\0' + r.tobytes() for r in sheet.astype('u1')); chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); open('build/x_panel.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', sheet.shape[1], sheet.shape[0], 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')); print(len(N), 'names;', os.path.getsize('build/game/romfs/panel.bin'), 'bytes')

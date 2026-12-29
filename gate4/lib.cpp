@@ -7,7 +7,7 @@
 #include <unordered_map>
 void (*disc_hook)(u32 lsn, u32 n) = nullptr;      /* the game reads this from the disc: the drawing side fetches the converted models of the file (gate7/store.h) */
 #include "lang.h"
-Lang lang; uint32_t gm_latin = 0;      /* gm_latin: the font has our letters (gate4/build.py) */
+Lang lang; uint32_t gm_latin = 0;      /* gm_latin: the font has our letters (gate4/build.py). 0 the disc as it is, 1 German, 2 English */
 static FILE* iso; struct File { u32 lsn, size; }; static std::map<std::string, File> disc; static std::map<std::string, void (*)()> L; static std::map<std::string, long> count; static std::string iso_path;
 #ifdef __3DS__
 static bool sectors(u32 lsn, u32 n, u8* to) { return host_disc(lsn, 0, n * 2048, to); }
@@ -90,7 +90,7 @@ void lib_init(const char* p)
     u8 b[2048]; warp_load(host_file("warp.txt").c_str()); const std::string keys = host_file("keys.txt"); const char* k = keys.c_str(); Step t; unsigned x; int l; while (sscanf(k, " %ld %x %d %d %d%n", &t.frame, &x, &t.lx, &t.ly, &t.len, &l) == 5) { t.buttons = x; script.push_back(t); k += l; }
 #else
     iso_path = p ? p : std::string(getenv("HOME")) + "/KDH2 new 3ds port/KH2FM_clean.iso.iso"; if (!(iso = fopen(iso_path.c_str(), "rb"))) die("the disc is missing: %s", iso_path.c_str());
-    if (const char* s = getenv("LANGUAGE")) { const std::string l = std::string(getenv("HOME")) + "/kh2-3ds/build/game/" + s; if (!lang.load((l + ".idx").c_str()) || !(lang_file = fopen((l + ".bin").c_str(), "rb"))) die("no language %s", s); gm_latin = 1; note("language: %s, %zu files", s, lang.moved.size()); }      /* LANGUAGE=german: with the files of build/game/german.* */
+    if (const char* s = getenv("LANGUAGE")) { const std::string l = std::string(getenv("HOME")) + "/kh2-3ds/build/game/" + s; if (!lang.load((l + ".idx").c_str()) || !(lang_file = fopen((l + ".bin").c_str(), "rb"))) die("no language %s", s); gm_latin = !strcmp(s, "english") ? 2 : 1; note("language: %s, %zu files", s, lang.moved.size()); }      /* LANGUAGE=german: with the files of build/game/german.* */
     if (const char* s = getenv("SECTORS")) sec_log = fopen(s, "w"), setvbuf(sec_log, NULL, _IOLBF, 0);      /* SECTORS=file: which sectors of the disc a run needs, for gate5/pack.py */
     u8 b[2048];
 #endif

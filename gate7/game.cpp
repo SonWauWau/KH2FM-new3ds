@@ -31,7 +31,7 @@ extern uint32_t gm_latin;
 u32 __ctru_heap_size = 28u << 20, __ctru_linear_heap_size = LINEAR_MB << 20;      /* 0x08000000 to 0x09C00000; then the game's registers and its 32 MB at fixed places */
 static bool fixed(u32 at, u32 size) { u32 a = 0; return R_SUCCEEDED(svcControlMemory(&a, at, 0, size, MEMOP_ALLOC, (MemPerm)(MEMPERM_READ | MEMPERM_WRITE))) && a == at; }
 void game_run(long); extern bool os_idle; float os_phase(void); extern std::vector<u16> disc_log, disc_plan; extern long frames; u32 host_stacks(int*); void game_ctx(void); void page_hashes_c(u32*);
-extern bool card_beside; extern float card_took, card_longest; void card_rest(void); void card_door(bool in); extern const char* card_folder;      /* gate4/card.cpp */
+extern bool card_beside; extern float card_took, card_longest; void card_rest(void); bool card_works(void); void card_door(bool in); extern const char* card_folder;      /* gate4/card.cpp */
 static FILE* out; static LightLock lock; std::string host_snd(const char* n) { std::string s; if (FILE* f = fopen((std::string("romfs:/") + n).c_str(), "rb")) { static char b[4096]; size_t k; while ((k = fread(b, 1, sizeof(b), f)) > 0) s.append(b, k); fclose(f); } return s; } static volatile long g_picture = 0; static volatile int g_done = 0; static bool valid = false, emu = false;
 namespace panel { static volatile bool on = false; }      /* the lower screen shows its pages: then the text goes only into the file */
 static void both(const char* f, ...) { LightLock_Lock(&lock); va_list a; if (!panel::on) { va_start(a, f); vprintf(f, a); va_end(a); } if (out) { va_start(a, f); vfprintf(out, f, a); va_end(a); fflush(out); } LightLock_Unlock(&lock); }
@@ -112,7 +112,7 @@ static int level(int v, int full, int n) { return std::clamp((int)lroundf((float
 static u16 buttons(u32 k)
 {
     static const struct { u32 key; u16 b; } T[] = {{KEY_A, 0x2000}, {KEY_B, 0x4000}, {KEY_X, 0x1000}, {KEY_Y, 0x8000}, {KEY_L, 0x0400}, {KEY_R, 0x0800}, {KEY_ZL, 0x0100}, {KEY_ZR, 0x0200}, {KEY_DUP, 0x0010}, {KEY_DRIGHT, 0x0020}, {KEY_DDOWN, 0x0040}, {KEY_DLEFT, 0x0080}, {KEY_START, 0x0008}, {KEY_SELECT, 0x0001}};
-    u16 b = 0; for (auto& t : T) if (k & t.key) b |= t.b; if ((b & 9) == 9) b &= ~9; return b;      /* START and SELECT together are for the app, not for the game */
+    u16 b = 0; for (auto& t : T) if (k & t.key) b |= t.b; if ((b & 9) == 9) b &= ~9; if ((b & 0x201) == 0x201) b = (b & ~0x201) | 4; if ((b & 0x101) == 0x101) b = (b & ~0x101) | 2; return b;      /* the PS2's R3 and L3 (pressing a stick, the 3DS has none): ZR or ZL together with SELECT. START and SELECT together are for the app, not for the game */
 }
 static std::vector<Rec> test; static size_t test_at = 0; static long test_end = 0, test_sixty = 0;      /* emulator only: a recorded walk instead of the controller, sdmc:/kh2walk/test.bin; it ends at the picture in test_end.txt */
 static bool sixty_used = false; static u64 spent = 0; static u32 ticks_n = 0;      /* time for the lower screen */
@@ -206,11 +206,11 @@ static void fps(void)
 }
 static u32 keys(void) { LightLock_Lock(&padlock); hidScanInput(); const u32 k = hidKeysHeld(); LightLock_Unlock(&padlock); return k; }
 void* operator new(size_t n) { void* p = malloc(n ? n : 1); if (!p) no_memory(n, __builtin_return_address(0)); return p; } void* operator new[](size_t n) { void* p = malloc(n ? n : 1); if (!p) no_memory(n, __builtin_return_address(0)); return p; } void operator delete(void* p) noexcept { free(p); } void operator delete[](void* p) noexcept { free(p); } void operator delete(void* p, size_t) noexcept { free(p); } void operator delete[](void* p, size_t) noexcept { free(p); }
-/* ---- the language. Asked on the lower screen at every start, if the card has the German files; the last choice is taken after some seconds. In the emulator's tests kh2/language.txt decides alone */
-/* german.bin: the German files; original.bin: only the pictures with the buttons of the New 3DS (gate8/buttons.py) */
+/* ---- the language. Asked on the lower screen at every start, if the card has the German files (without them: English); the last choice is taken after some seconds. In the emulator's tests kh2/language.txt decides alone */
+/* german.bin: the German files; english.bin: the English ones (gate8/german.py, gate8/english.py). Without either the game is the one on the disc: Japanese texts, English voices */
 static bool files_open(bool german)
 {
-    if (!lang.load(german ? FOLDER "german.idx" : FOLDER "original.idx")) return false; if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&lang_file, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""), fsMakePath(PATH_ASCII, german ? "/kh2/german.bin" : "/kh2/original.bin"), FS_OPEN_READ, 0))) { gm_latin = german; return true; } lang = Lang(); return false;
+    if (!lang.load(german ? FOLDER "german.idx" : FOLDER "english.idx")) return false; if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&lang_file, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""), fsMakePath(PATH_ASCII, german ? "/kh2/german.bin" : "/kh2/english.bin"), FS_OPEN_READ, 0))) { gm_latin = german ? 1 : 2; return true; } lang = Lang(); return false;
 }
 static void language(void)
 {
@@ -220,15 +220,15 @@ static void language(void)
     else
     {
         const int before = want; const u64 t0 = svcGetSystemTick(); int left = -1; printf("\x1b[2J\x1b[2;13HSprache  Language"); auto field = [](int y, int c, const char* a, const char* b) { for (int i = 0; i < 7; i++) printf("\x1b[%d;4H\x1b[%dm%34s\x1b[0m", y + i, c, ""); printf("\x1b[%d;6H\x1b[%d;37m%s\x1b[%d;6H%s\x1b[0m", y + 2, c, a, y + 4, b); };
-        field(5, 42, "DEUTSCH", "Text und Stimmen deutsch"); field(15, 44, "ORIGINAL", "Text japanisch, Stimmen englisch"); printf("\x1b[24;4HFeld antippen, oder A / B druecken"); want = -1; fflush(stdout); svcSleepThread(100000000); lower("low_language.bmp");
+        field(5, 42, "DEUTSCH", "Text und Stimmen deutsch"); field(15, 44, "ENGLISH", "English text and voices"); printf("\x1b[24;4HFeld antippen, oder A / B druecken\x1b[25;4HTap one, or press A / B"); want = -1; fflush(stdout); svcSleepThread(100000000); lower("low_language.bmp");
         while (want < 0 && aptMainLoop())
         {
             hidScanInput(); const u32 k = hidKeysDown(); touchPosition p; hidTouchRead(&p); if (k & KEY_A) want = 1; else if (k & KEY_B) want = 0; else if (k & KEY_TOUCH) { const int row = p.py / 8 + 1; if (row >= 5 && row < 12) want = 1; else if (row >= 15 && row < 22) want = 0; }
-            if (before >= 0) { const int s = 6 - (int)(ms(svcGetSystemTick() - t0) / 1000); if (s <= 0) want = before; else if (s != left) { left = s; printf("\x1b[26;4HSonst %s in %d s ", before ? "Deutsch" : "Original", s); fflush(stdout); } } svcSleepThread(20000000);
+            if (before >= 0) { const int s = 6 - (int)(ms(svcGetSystemTick() - t0) / 1000); if (s <= 0) want = before; else if (s != left) { left = s; printf("\x1b[27;4H%s in %d s ", before ? "Sonst Deutsch" : "Otherwise English", s); fflush(stdout); } } svcSleepThread(20000000);
         }
-        printf("\x1b[2J\x1b[H"); if (want < 0) want = 0; if (want != before) if (FILE* f = fopen(FOLDER "language.txt", "w")) { fputs(want ? "german\n" : "original\n", f); fclose(f); }
+        printf("\x1b[2J\x1b[H"); if (want < 0) want = 0; if (want != before) if (FILE* f = fopen(FOLDER "language.txt", "w")) { fputs(want ? "german\n" : "english\n", f); fclose(f); }
     }
-    if (want == 1) { if (files_open(true)) { both("Sprache: Deutsch\n"); return; } both("kh2/german.bin fehlt oder ist kaputt: Original\n"); } else both("Sprache: Original\n"); if (!files_open(false)) both("kh2/original.bin fehlt: Knoepfe der PlayStation in den Bildern\n");
+    if (want == 1) { if (files_open(true)) { both("Sprache: Deutsch\n"); return; } both("kh2/german.bin fehlt oder ist kaputt: Englisch\n"); } both(files_open(false) ? "Language: English\n" : "kh2/english.bin is missing or broken: Japanese texts\n");
 }
 int main(void)
 {
@@ -239,7 +239,7 @@ int main(void)
     aptSetHomeAllowed(false); aptSetSleepAllowed(false); Thread th = NULL;
     if (R_FAILED(romfsInit())) both("NOT VALID: no files in the app\n"); else if (!fixed(RAMAT - 0x8000, 0x2010000) || !fixed(CTXAT, 0x10000)) both("NOT VALID: no memory for the game's 32 MB\n");
     else if (!disc_open()) {} else {
-        language(); if (!panel::start()) both("no pictures for the lower screen\n"); panel::english = !gm_latin; if (!emu) panel::load(); else if (FILE* f = fopen(FOLDER "panel.txt", "r")) { long a, b, c; while (fscanf(f, "%ld %ld %ld", &a, &b, &c) == 3) panel::plan.push_back({a, b, c}); fclose(f); panel::load(); }
+        language(); panel::english = gm_latin != 1; if (!panel::start()) both("no pictures for the lower screen\n"); if (!emu) panel::load(); else if (FILE* f = fopen(FOLDER "panel.txt", "r")) { long a, b, c; while (fscanf(f, "%ld %ld %ld", &a, &b, &c) == 3) panel::plan.push_back({a, b, c}); fclose(f); panel::load(); }
         memset((void*)RAMAT, 0, 0x2000000); ticks = (u16*)calloc(TICKS, 2); copying = (u16*)calloc(TICKS, 2); ios = (u8*)calloc(TICKS, 1); inputs.reserve(65536);
         if (emu) { if (FILE* f = fopen(FOLDER "test.bin", "rb")) { Rec r; while (fread(&r, sizeof(r), 1, f) == 1) test.push_back(r); fclose(f); printf("a recorded walk steers: %u inputs\n", (unsigned)test.size()); } if (FILE* f = fopen(FOLDER "test_end.txt", "r")) { if (fscanf(f, "%ld", &test_end) != 1) test_end = 0; fclose(f); } if (FILE* f = fopen(FOLDER "sixty.txt", "r")) { if (fscanf(f, "%ld", &test_sixty) != 1) test_sixty = 0; fclose(f); } }
         both("\nLoading...\n");
@@ -250,9 +250,9 @@ int main(void)
     }
     const u64 t0 = svcGetSystemTick(); u64 said = 0, moved = t0; long seen = -1; bool told = false, started = false; u32 shown_window = 0; const bool shell = R_SUCCEEDED(ptmuInit());
     while (aptMainLoop()) {
-        if (shell) { u8 open = 1; if (R_SUCCEEDED(PTMU_GetShellState(&open)) && audio_pause == (open != 0)) audio_pause = lid = !open; } const u64 now = svcGetSystemTick(); if (lid) moved = now; if (g_picture != seen) { seen = g_picture; moved = now; }
+        if (shell) { u8 open = 1; if (R_SUCCEEDED(PTMU_GetShellState(&open)) && audio_pause == (open != 0)) audio_pause = lid = !open; } const u64 now = svcGetSystemTick(); static u64 card_from = 0; if (!card_works()) card_from = now; if (lid || now - card_from < (u64)(CPU_TICKS_PER_MSEC * 300000.0) && card_from != now) moved = now; if (g_picture != seen) { seen = g_picture; moved = now; if (told) { told = false; both("It goes on, in picture %ld.\n", seen); if (live && panel::ready) panel::on = true; } }      /* only slow, not stopped: a slow card made the old app say STOPPED while saving, and START ended it (2DS, build 9870255c) */
         if (g_done >= 3) { if (keys() & KEY_START) break; }
-        else if (told) { if (keys() & KEY_START) break; }
+        else if (told) { if (keys() & KEY_START) { end_picture = seen; save_walk(); break; } }
         if (!th && !g_done) { g_done = 3; printf("Press START to exit\n"); }
         if (th && !g_done && !told && room_chip() && now - moved > (u64)(CPU_TICKS_PER_MSEC * 8000.0)) { told = true; panel::off(); both("\nSTOPPED: the graphics chip hangs,\nin picture %ld.\nTake a photo, then hold POWER.\n", seen); }
         if (th && !g_done && !live && now - said > (u64)(CPU_TICKS_PER_MSEC * 1000)) { said = now; LightLock_Lock(&lock); printf("."); fflush(stdout); LightLock_Unlock(&lock); }

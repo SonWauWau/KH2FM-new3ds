@@ -6,4 +6,5 @@ put() { [ "$(stat -c %s "$1" 2>/dev/null)" = "$2" ] && { echo "$(basename "$1"):
 [ -f $G/disc.idx ] && [ -f $G/disc.0 ] || python3 gate7/movie.py disc0 $PWD/$G/disc.0 || exit 1
 for f in disc.idx disc.0 models.idx models.bin movies.idx movies.bin; do put "$T/$f" "$(stat -c %s $G/$f)" < $G/$f || exit 1; done; put "$T/disc.1" $((N - S)) < <(tail -c +$((S + 1)) "$ISO")
 if [ -f $G/german.bin ]; then for f in german.idx german.bin; do put "$T/$f" "$(stat -c %s $G/$f)" < $G/$f || exit 1; done; fi      # the German files, made by gate8/german.py; without them the app does not ask for a language
+if [ -f $G/english.bin ]; then for f in english.idx english.bin; do put "$T/$f" "$(stat -c %s $G/$f)" < $G/$f || exit 1; done; fi      # the English ones, made by gate8/english.py
 [ -f "$T/session.bin" ] || { head -c 4194304 /dev/zero > "$T/session.bin"; echo "session.bin: room for the notes of a session"; }      # new files grow slowly on the card, so the app finds its room already there

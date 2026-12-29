@@ -1,63 +1,62 @@
 # Kingdom Hearts II Final Mix for New 3DS
 
-Werkzeuge und eigener Code, um **die eigene** Kopie von Kingdom Hearts II Final Mix (PS2) auf einem New Nintendo 3DS / New 2DS XL laufen zu lassen. Das PS2-Programm wird dafür am PC einmal in ein echtes 3DS-Programm übersetzt (statische Rekompilierung), es läuft also kein Emulator.
+Tools and our own code to run **your own** copy of Kingdom Hearts II Final Mix (PS2) on a New Nintendo 3DS / New 2DS XL. The PS2 program is translated once, on your PC, into a real 3DS program (static recompilation), so there is no emulator involved.
 
-> **Hier ist kein Spiel drin.** Keine ISO, keine fertige App (.cia), kein übersetzter Spielcode, keine Grafiken, Töne, Texte oder Filme aus den Spieldateien (nur ein paar Screenshots auf dieser Seite) und keine Dateien aus Fan-Übersetzungen. Alles davon entsteht nur auf deinem eigenen PC aus deiner eigenen Disc.
-> Kingdom Hearts gehört Square Enix und Disney. Dies ist ein privates Fanprojekt ohne Verbindung zu Square Enix, Disney, Sony oder Nintendo.
+> **There is no game in here.** No ISO, no finished app (.cia), no translated game code, no graphics, sounds, texts or movies from the game's files (only a few screenshots on this page), and no files from fan translations. All of that is created only on your own PC from your own disc.
+> Kingdom Hearts belongs to Square Enix and Disney. This is a private fan project with no connection to Square Enix, Disney, Sony or Nintendo.
 
-## Bilder
+## Screenshots
 
-| Titelbild | Kampf mit vielen Effekten |
+| Title screen | A fight with many effects |
 |---|---|
-| ![Titelbild](screenshots/titel.png) | ![Kampf mit vielen Effekten](screenshots/kampf_effekte.png) |
+| ![Title screen](screenshots/title.png) | ![A fight with many effects](screenshots/fight_effects.png) |
 
-| Bosskampf, beide Bildschirme | Unterer Bildschirm und eine Szene auf Deutsch |
+| Boss fight, both screens | Lower screen, and a scene in German |
 |---|---|
-| ![Bosskampf mit dem X-Knopf des 3DS](screenshots/bosskampf.png) | ![Menüs auf dem unteren Bildschirm](screenshots/menue.png)<br>![Szene mit deutschem Untertitel](screenshots/szene_deutsch.png) |
+| ![Boss fight with the X button of the 3DS](screenshots/boss_fight.png) | ![Menus on the lower screen](screenshots/menu.png)<br>![Scene with a German subtitle](screenshots/scene_german.png) |
 
-Aufgenommen mit der App im Emulator Azahar. Das Spiel und seine Figuren gehören Square Enix und Disney.
+Taken with the app in the emulator Azahar. The game and its characters belong to Square Enix and Disney.
 
-## Was schon geht
+## What works
 
-- Das ganze Spiel startet und läuft auf einem echten New 2DS XL mit 30 Bildern pro Sekunde, optional 60 (je nach Szene)
-- Ton, Musik, Filme, Speichern und Laden
-- Unterer Bildschirm mit Leben, Magie, Gruppe, Bildrate und Einstellungen, per Touch bedienbar
-- Deutsch und Original, umschaltbar beim Start
-- Knopfbilder des New 3DS statt der PlayStation-Knöpfe
+- The whole game starts and runs on a real New 2DS XL at 30 frames per second, 60 as an option (depending on the scene). Heavy fights can still drop below that
+- Sound, music, movies, saving and loading
+- Lower screen with health, magic, party, frame rate and options, all usable by touch
+- German and English, chosen at the start. Both need the matching fan translation, which you have to bring yourself
+- Button pictures of the New 3DS in place of the PlayStation ones
 
-## Tasten
+## Buttons
 
 | PS2 | New 3DS | | PS2 | New 3DS |
 |---|---|---|---|---|
-| Kreis | A | | L1 / R1 | L / R |
-| Kreuz | B | | L2 / R2 | ZL / ZR |
-| Dreieck | X | | rechter Stick | C-Stick |
-| Viereck | Y | | START + SELECT (1 s) | App beenden |
+| Circle | A | | L1 / R1 | L / R |
+| Cross | B | | L2 / R2 | ZL / ZR |
+| Triangle | X | | L3 / R3 | ZL + SELECT / ZR + SELECT |
+| Square | Y | | Right stick | C-Stick |
+| START, SELECT | START, SELECT | | Quit the app | START + SELECT (1 s) |
 
-## Aufbau
+## Layout
 
-| Ordner | Inhalt |
+| Folder | Contents |
 |---|---|
-| `tools/` | Übersetzer: PS2-Programm → C++ und ARM-Code, dazu Prüfungen |
-| `patches/` | Änderungen an [PS2Recomp](https://github.com/ran-j/PS2Recomp) |
-| `gate2/` | Laufzeit für den übersetzten Code, Massentests gegen die Vorlage |
-| `gate3/` | erste Bilder auf dem Grafikchip, Zugriff auf die Dateien der Disc |
-| `gate4/` | das Betriebssystem der PS2 nachgebaut: Threads, Disc, Speicherkarte, PC-Version zum Testen |
-| `gate5/` | dasselbe auf dem 3DS |
-| `gate6/` | Grafik: Vektoreinheit und Zeichenbefehle der PS2 auf dem 3DS-Chip |
-| `gate7/` | die App: Bild, Ton, Filme, unterer Bildschirm |
-| `gate8/` | Sprache und Knopfbilder |
-| `GATES.md` | Messwerte, Regeln des Grafikchips, Entscheidungen (Englisch) |
+| `tools/` | the translator: PS2 program → C++ and ARM code, plus checks |
+| `patches/` | changes to [PS2Recomp](https://github.com/ran-j/PS2Recomp) |
+| `gate2/` | runtime for the translated code, mass tests against a reference |
+| `gate3/` | first pictures on the graphics chip, access to the files of the disc |
+| `gate4/` | the PS2's operating system rebuilt: threads, disc, memory card, and a PC version for testing |
+| `gate5/` | the same on the 3DS |
+| `gate6/` | graphics: the PS2's vector unit and drawing commands on the 3DS chip |
+| `gate7/` | the app: picture, sound, movies, lower screen |
+| `gate8/` | languages and button pictures |
+| `GATES.md` | measurements, rules of the graphics chip, decisions |
 
-## Was man braucht
+## What you need
 
-- die eigene Disc von Kingdom Hearts II Final Mix, als ISO
-- Linux oder WSL, Python 3, devkitPro (devkitARM, libctru, citro3d), makerom, bannertool
-- PS2Recomp nach `external/PS2Recomp`, mit den Änderungen aus `patches/`
-- einen New 3DS oder New 2DS XL mit eigener Software (ein alter 3DS ist zu langsam)
+- your own disc of Kingdom Hearts II Final Mix, as an ISO
+- Linux or WSL, Python 3, devkitPro (devkitARM, libctru, citro3d), makerom, bannertool
+- PS2Recomp in `external/PS2Recomp`, with the changes from `patches/`
+- a New 3DS or New 2DS XL that can run homebrew (an old 3DS is too slow)
 
-Die Skripte erwarten den Ordner unter `~/kh2-3ds`. Wo in Pfaden `YOU` steht, gehört der eigene Benutzername hin. Das Bild für den unteren Bildschirm (`gate7/art/panel_user.bmp`) und die eigenen Übersetzungstexte (`gate8/numbers_de.py`) sind nicht dabei.
+The scripts expect the folder at `~/kh2-3ds`. Where a path says `YOU`, put your own user name. Not included: the picture for the lower screen (`gate7/art/panel_user.bmp`) and our own German texts (`gate8/numbers_de.py`).
 
----
-
-**English:** Tools and our own code to run *your own* copy of Kingdom Hearts II Final Mix (PS2) natively on a New 3DS / New 2DS XL by static recompilation. No game data, no built app and no translated game code are included. Not affiliated with Square Enix, Disney, Sony or Nintendo.
+Some strings in the code are German on purpose: they are what the app shows in its German mode.

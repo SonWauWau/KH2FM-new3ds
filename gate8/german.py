@@ -69,4 +69,4 @@ def main(name='german', USE=USE):
     f.seek(0); f.write(t); f.close(); os.replace(OUT + name + '.bin.part', OUT + name + '.bin'); moved.sort()
     open(OUT + name + '.idx', 'wb').write(struct.pack('<4s4I', b'KH2L', BASE, IDX[0]//S, isz, len(moved)) + b''.join(struct.pack('<2I', *m) for m in moved))
     print(dict(say)); print('files', len(now), '%s.bin %.1f MB' % (name, os.path.getsize(OUT + name + '.bin')/1e6), 'sectors', at, 'last sector', hex(BASE + at))
-for a in sys.argv[1:] or ('german', 'original'): say.clear(); main(a, USE if a == 'german' else [])
+for a in (sys.argv[1:] or ('german', 'original')) if __name__ == '__main__' else (): say.clear(); main(a, USE if a == 'german' else [])

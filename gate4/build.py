@@ -66,6 +66,16 @@ for m in ['main', 'ovl_title', 'ovl_shop', 'ovl_movie', 'ovl_gumibattle', 'ovl_g
             i = x.index('void ps2__Z16wtarget_001ab890jjjj_0x1ab890(uint32_t pG4, uint32_t pG5, uint32_t pG29)\n{'); j = x.index('_0x1aba98(', i); f = x[i:j]; w = 'GM_SETS32(WG(9), (int32_t)ADD32(0u, %s));'; assert f.count(w % '18') == 4 and f.count(w % '24') == 2
             x = x[:i] + f.replace(w % '18', w % '(gm_latin ? 13u : 18u)').replace(w % '24', w % '(gm_latin ? 18u : 24u)') + x[j:]; q = 'const bool branch_taken_0x1aab84 = (GM_XU(G(15)) != 0ull);'; assert x.count(q) == 1; x = x.replace(q, q[:-2] + ' && !gm_latin);')
             i = x.index('\n', x.index('#include "all.h"')) + 1; x = x[:i] + 'extern uint32_t gm_latin;\n' + x[i:]; done.add('letters')
+        # English (gm_latin == 2): what the owner's English patch changes in the program besides the letters. Its other changes are not needed: wide screen, a place in memory for longer texts (the German ones are longer still and fit), the way to the title from the save menu, a second voice track
+        if m == 'main':
+            e_ = 0
+            for a in (0x247394, 0x2473a8, 0x2476b4, 0x2476c8, 0x28de48, 0x28de5c, 0x28df40, 0x28df54, 0x2a8650, 0x2a8664):      # "is this the Japanese or Chinese game?": numbers and words of the menus are put together the western way
+                q = '{   WG(2) = GM_XU(ps2__ZN6REGION3GetEv_0x105c30()); } \nlabel_%x:;' % a
+                if q in x: assert x.count(q) == 1; x = x.replace(q, q.replace('GM_XU(ps2', 'gm_latin == 2 ? 2 : GM_XU(ps2')); e_ += 1; done.add(('western', a))
+            for a, q, r in (('the note in Antiform', 'const bool branch_taken_0x1d09f8 = (GM_XU(G(17)) != GM_XU(G(15)));', ('(GM_XU(G(17))', '(gm_latin == 2 || GM_XU(G(17))')),
+                            ('forms in the list', 'GM_SETS32(WG(15), (int32_t)((uint32_t)16 << 16));\nGM_SETU64(WG(17), GM_XU(G(17)) | GM_XU(G(15)));\nGM_SETU64(WG(2), (uint64_t)GM_XU(G(17)) + (uint64_t)0ull);\nlabel_282194:;', ('(uint32_t)16', '(gm_latin == 2 ? 48u : 16u)'))):
+                if q in x: assert x.count(q) == 1, a; x = x.replace(q, q.replace(*r)); e_ += 1; done.add(a)
+            if e_ and 'extern uint32_t gm_latin;' not in x: i = x.index('\n', x.index('#include "all.h"')) + 1; x = x[:i] + 'extern uint32_t gm_latin;\n' + x[i:]
         put(f'{D}/{os.path.basename(u)}', x); objs.append(f'{D}/{os.path.basename(u)[:-4]}.o'); o.append(f'build {objs[-1]}: cc {objs[-1][:-2]}.cpp')
         for n in re.findall(r'^void (t_\w+)\(void\)', x, re.M): t[int(n.rsplit('_0x', 1)[1], 16)] = n
     put(D + '/tab.cpp', '#include "table.h"\n' + ''.join(f'void {n}(void);\n' for n in t.values()) + f'extern const FnTab tab_{m}[] = {{\n' + ''.join(f'{{0x{a:x}, {t[a]}, "{t[a][2:]}"}},\n' for a in sorted(t)) + '{0, 0, 0}};\n'); objs.append(D + '/tab.o'); o.append(f'build {D}/tab.o: cc {D}/tab.cpp')
@@ -73,5 +83,5 @@ for m in ['main', 'ovl_title', 'ovl_shop', 'ovl_movie', 'ovl_gumibattle', 'ovl_g
     else: main.append(f'{B}/{m}.o'); o.append(f'build {B}/{m}.o: ov {" ".join(objs)}\n tab = tab_{m}')
     print(m, len(us), 'files,', len(t), 'functions that can be called through a register')
 for c in sorted(glob.glob(R + '/gate4/*.cpp')) + [R + '/gate7/snd.cpp', R + '/gate7/movie.cpp', R + '/build/snd/ssl.cpp']: n = f'{B}/{os.path.basename(c)[:-4]}.o'; o.append(f'build {n}: cc {c}'); main.append(n)
-assert seen == set(WATCH), set(WATCH) - seen; assert len(quick) == len(FASTER); must = set(SKIP) | {a for _, a in REPLACE} | {'letters'} | ({'boxes'} if not os.environ.get('OLDBOX') else set()); assert done == must, [str(a) for a in must - done]; o.append(f'build {B}/kh2pc: ln {" ".join(main)}'); open(B + '/build.ninja', 'w').write('\n'.join(o) + '\ndefault ' + B + '/kh2pc\n')
+assert seen == set(WATCH), set(WATCH) - seen; assert len(quick) == len(FASTER); must = set(SKIP) | {a for _, a in REPLACE} | {'letters'} | {'the note in Antiform', 'forms in the list'} | {('western', a) for a in (0x247394, 0x2473a8, 0x2476b4, 0x2476c8, 0x28de48, 0x28de5c, 0x28df40, 0x28df54, 0x2a8650, 0x2a8664)} | ({'boxes'} if not os.environ.get('OLDBOX') else set()); assert done == must, [str(a) for a in must - done]; o.append(f'build {B}/kh2pc: ln {" ".join(main)}'); open(B + '/build.ninja', 'w').write('\n'.join(o) + '\ndefault ' + B + '/kh2pc\n')
 if __name__ == '__main__': sys.exit(subprocess.run(['ninja', '-k', '0', '-f', B + '/build.ninja']).returncode)

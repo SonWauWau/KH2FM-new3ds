@@ -45,6 +45,7 @@ static struct Door { LightLock l; Door() { LightLock_Init(&l); } } door; void ca
 static void c_thread(void*) { for (;;) { LightEvent_Wait(&c_go); const u64 t = svcGetSystemTick(); card_door(true); got = job(); card_door(false); const float m = (svcGetSystemTick() - t) / CPU_TICKS_PER_MSEC; card_took += m; card_longest = std::max(card_longest, m); LightEvent_Signal(&c_done); } }
 static bool beside(void) { static bool tried = false; if (card_beside && !tried) { tried = true; LightEvent_Init(&c_go, RESET_ONESHOT); LightEvent_Init(&c_done, RESET_STICKY); LightEvent_Signal(&c_done); c_there = threadCreate(c_thread, NULL, 32 << 10, 0x2D, 0, true) != NULL; } return c_there; }
 void card_rest(void) { if (c_there) LightEvent_Wait(&c_done); }      /* before the app ends */
+bool card_works(void) { return c_there && !LightEvent_TryWait(&c_done); }      /* the card is being read or written right now */
 static bool over(void) { return LightEvent_TryWait(&c_done); } static void start(void) { LightEvent_Clear(&c_done); LightEvent_Signal(&c_go); }
 #else
 static bool beside(void) { return false; } static void card_rest(void) {} static bool over(void) { return true; } static void start(void) {}

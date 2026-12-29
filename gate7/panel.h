@@ -1,9 +1,8 @@
 /* The lower screen, part of game.cpp: three pages to touch. BATTLE: the party with HP and MP, the command menu (also magic, items, forms as a list). OPTIONS: 30 or 60 pictures a second, the FPS number, the size of the picture. SYSTEM: the buttons, pause, end.
  * It only reads the game's memory; whatever is touched becomes presses of the game's own buttons (push), so it can do nothing the buttons cannot. Pictures: gate7/panel.py (own drawings), gate7/faces.py. Only what changes is drawn again */
 #include "panel_rects.h"
-#include "names_en.h"
 namespace panel {
-struct Font { u32 h, base, pad;  u16 w[128]; u32 at[128]; const u8* px; }; static Font font[4]; enum { TINY, MID, BIG, HUGE_ }; static u8* file_; static const u16* pages; static u32 letters_n;
+struct Font { u32 h, base, pad;  u16 w[128]; u32 at[128]; const u8* px; }; static Font font[4]; enum { TINY, MID, BIG, HUGE_ }; static u8* file_; static const char* say(const char* de, const char* en); static const u16* pages; static u32 letters_n;
 struct Face { char name[20], who[12]; u32 n; const u16* px; }; static std::vector<Face> face; enum { FACE = 46 }; struct Name { u8 kind; const char* s; }; static std::vector<Name> names;
 static bool ready = false, show_fps = true, english = false; static u16* fb; static int page = 0, drawn = -1;      /* page: 0 battle, 1 options, 2 system. drawn: which picture lies under it (panel.py's order) */
 static float v_fps = 0, v_game = 0, v_draw = 0; static int v_speed = 0; static u32 v_n = 0;      /* from fps(), once a second */
@@ -31,6 +30,7 @@ static u16 push(void)
     else if (kind == ENTRY) { if (depth < 2 || k >= count(m)) { done(); return 0; } const u32 cur = cursor(m); if (cur == k) { done(); now = 0x2000; } else now = toward(cur, k, count(m)); }
     since = frames; return now;
 }
+static const char* say(const char* de, const char* en) { return english ? en : de; }
 /* ---- drawing */
 static void put(const Rect_& r, int pic) { const u16* p = pages + pic * 320 * 240; const int y = 240 - r.y - r.h; for (int x = r.x; x < r.x + r.w; x++) memcpy(fb + x * 240 + y, p + x * 240 + y, r.h * 2); }
 static void dim(const Rect_& r, int n = 1) { const int y = 240 - r.y - r.h; for (int x = r.x; x < r.x + r.w; x++) for (int k = y; k < y + r.h; k++) for (int i = 0; i < n; i++) fb[x * 240 + k] = fb[x * 240 + k] >> 1 & 0x7BEF; }
@@ -44,7 +44,7 @@ static void text(int x, int y, int f, const char* s, u16 c, int most = 400, int 
 enum : u16 { WHITE = 0xFFFF, GOLD = 0xFF11, GREEN = 0x57EA, YELLOW = 0xFF29, RED = 0xFB08, BLUE = 0x5DDF, GREY = 0x9CF3 };
 static void bar(int x, int y, int w, int h, int v, int most, u16 c1, u16 c2) { box(x, y, w, h, 0x0001); box(x + 1, y + 1, w - 2, h - 2, 0x2124); const int n = most > 0 ? std::max<int>(v > 0, (w - 2) * v / most) : 0; if (n) { box(x + 1, y + 1, n, (h - 2) / 2, c1); box(x + 1, y + 1 + (h - 2) / 2, n, h - 2 - (h - 2) / 2, c2); } }
 static void draw_face(const Face& f, int which, int x, int y) { const u16* p = f.px + std::min<u32>(which, f.n - 1) * FACE * FACE; for (int i = 0; i < FACE; i++) { u16* o = fb + (x + i) * 240 + 240 - y - FACE; for (int k = 0; k < FACE; k++, p++) if (const u32 a = *p & 15) o[k] = mix(o[k], (*p >> 12) << 12 | (*p >> 12 & 8) << 8 | (*p >> 8 & 15) << 7 | (*p >> 8 & 8) << 2 | (*p >> 4 & 15) << 1 | (*p >> 7 & 1), a * 32 / 15); } }
-static const char* name_of(u32 id, u8* kind = nullptr) { if (kind) *kind = id < names.size() ? names[id].kind : 0; if (english) for (auto& n : ENGLISH) if (n.id == id) return n.s; return id < names.size() && names[id].s ? names[id].s : "..."; }
+static const char* name_of(u32 id, u8* kind = nullptr) { if (kind) *kind = id < names.size() ? names[id].kind : 0; return id < names.size() && names[id].s ? names[id].s : "..."; }
 /* ---- a place is drawn again when its number (all it shows) is another one */
 enum { P_PARTY, P_BTN = P_PARTY + 3, P_FPS = P_BTN + 8, P_OPT, P_METER = P_OPT + 5, P_SYS, P_INFO = P_SYS + 3, P_HEAD, PLACES }; static u32 key[PLACES]; static bool changed(int p, u32 k) { k |= 1; if (key[p] == k) return false; key[p] = k; return true; }
 static u32 num(const void* p, size_t n) { u32 h = 2166136261u; for (size_t i = 0; i < n; i++) h = (h ^ ((const u8*)p)[i]) * 16777619u; return h; }
@@ -75,18 +75,18 @@ static void draw(void)
             for (u32 i = 0; i < 5; i++) { const Rect_& q = R_ROW[i]; const u32 k = top + i, id = k < n ? command(m, k) : 0; const bool there = k < n && id, lit = there && (held == P_BTN + (int)i || cur == k), can = there && (flag(m, k) & 0x701) == 1; if (!changed(P_BTN + i, 2 | lit << 2 | can << 3 | there << 4 | id << 5 | k << 20)) continue; put(q, pic + lit); if (there) text(q.x + 22, q.y + 4, MID, name_of(id), can ? WHITE : GREY, 132); else dim(q, 2); flush(q); }
             const bool lit = held == P_BTN + 5; if (changed(P_BTN + 5, 2 | lit << 2)) { put(R_BACK[0], pic + lit); flush(R_BACK[0]); }
         }
-        const u32 f = show_fps ? (u32)(v_fps + .5f) << 8 | v_speed | 2 : 4; if (changed(P_FPS, f)) { const Rect_& q = R_FPS[0]; put(q, pic); if (show_fps) { dim(q); snprintf(b, sizeof(b), "%d FPS", (int)(v_fps + .5f)); text(q.x + 6, q.y + 3, MID, b, fps_colour()); snprintf(b, sizeof(b), "Tempo %d %%", v_speed); text(q.x + q.w - 6, q.y + 5, TINY, b, WHITE, 90, 1); } flush(q); }
+        const u32 f = show_fps ? (u32)(v_fps + .5f) << 8 | v_speed | 2 : 4; if (changed(P_FPS, f)) { const Rect_& q = R_FPS[0]; put(q, pic); if (show_fps) { dim(q); snprintf(b, sizeof(b), "%d FPS", (int)(v_fps + .5f)); text(q.x + 6, q.y + 3, MID, b, fps_colour()); snprintf(b, sizeof(b), "%s %d %%", say("Tempo", "Speed"), v_speed); text(q.x + q.w - 6, q.y + 5, TINY, b, WHITE, 90, 1); } flush(q); }
     }
     else if (page == 1)
     {
         for (int i = 0; i < 5; i++) if (changed(P_OPT + i, 2 | get(i) << 2)) { put(R_OPT_A[i], pic + get(i)); put(R_OPT_B[i], pic + !get(i)); flush({R_OPT_A[i].x, 0, 140, 240}); }
         const u32 v[7] = {(u32)(v_fps * 10), (u32)v_speed, (u32)(v_game * 10), (u32)(v_draw * 10), (u32)(chip_ms * 10), (u32)cut_w, (u32)cut_h}; static u32 was = 0; if (was != v_n || !key[P_METER]) { was = v_n; if (changed(P_METER, num(v, sizeof(v)))) { const Rect_& q = R_METER[0]; put(q, pic); snprintf(b, sizeof(b), "%d", (int)(v_fps + .5f)); text(q.x + 10, q.y + 1, HUGE_, b, fps_colour()); text(q.x + 50, q.y + 18, MID, "FPS", WHITE);
-            snprintf(b, sizeof(b), "Tempo %d %%", v_speed); text(q.x + 92, q.y + 5, TINY, b, WHITE); snprintf(b, sizeof(b), "Bild %d x %d", cut_h, cut_w); text(q.x + 92, q.y + 22, TINY, b, WHITE); snprintf(b, sizeof(b), "Spiel %.1f ms", v_game); text(q.x + 200, q.y + 1, TINY, b, GREY); snprintf(b, sizeof(b), "Zeichnen %.1f ms", v_draw); text(q.x + 200, q.y + 14, TINY, b, GREY); snprintf(b, sizeof(b), "Grafikchip %.1f ms", (float)chip_ms); text(q.x + 200, q.y + 27, TINY, b, GREY); flush(q); } }
+            snprintf(b, sizeof(b), "%s %d %%", say("Tempo", "Speed"), v_speed); text(q.x + 92, q.y + 5, TINY, b, WHITE); snprintf(b, sizeof(b), "%s %d x %d", say("Bild", "Size"), cut_h, cut_w); text(q.x + 92, q.y + 22, TINY, b, WHITE); snprintf(b, sizeof(b), "%s %.1f ms", say("Spiel", "Game"), v_game); text(q.x + 200, q.y + 1, TINY, b, GREY); snprintf(b, sizeof(b), "%s %.1f ms", say("Zeichnen", "Drawing"), v_draw); text(q.x + 200, q.y + 14, TINY, b, GREY); snprintf(b, sizeof(b), "%s %.1f ms", say("Grafikchip", "Graphics"), (float)chip_ms); text(q.x + 200, q.y + 27, TINY, b, GREY); flush(q); } }
     }
     else
     {
         for (int i = 0; i < 3; i++) { const bool lit = held == P_SYS + i || (i == 2 && ask_end); if (changed(P_SYS + i, 2 | lit << 2)) { put(R_SYS[i], pic + lit); flush(R_SYS[i]); } }
-        if (changed(P_INFO, 2 | (ask_end != 0) << 2)) { const Rect_& q = R_INFO[0]; put(q, pic); if (ask_end) { text(q.x + 4, q.y + 2, MID, "Zum Beenden noch einmal tippen.", YELLOW); text(q.x + 4, q.y + 21, TINY, "Was nicht gespeichert ist, geht verloren.", WHITE); } else { snprintf(b, sizeof(b), "Sprache: %s  ·  Version %s", english ? "Original" : "Deutsch", BUILD_ID); text(q.x + 4, q.y + 4, TINY, b, WHITE); text(q.x + 4, q.y + 21, TINY, "START + SELECT (1 Sekunde) beendet auch.", GREY); } flush(q); }
+        if (changed(P_INFO, 2 | (ask_end != 0) << 2)) { const Rect_& q = R_INFO[0]; put(q, pic); if (ask_end) { text(q.x + 4, q.y + 2, MID, say("Zum Beenden noch einmal tippen.", "Tap once more to quit."), YELLOW); text(q.x + 4, q.y + 21, TINY, say("Was nicht gespeichert ist, geht verloren.", "Anything not saved will be lost."), WHITE); } else { snprintf(b, sizeof(b), "%s  ·  Version %s", say("Sprache: Deutsch", "Language: English"), BUILD_ID); text(q.x + 4, q.y + 4, TINY, b, WHITE); text(q.x + 4, q.y + 21, TINY, say("START + SELECT (1 Sekunde) beendet auch.", "START + SELECT (1 second) also quits."), GREY); } flush(q); }
     }
 }
 static bool in(const Rect_& r, int x, int y) { return x >= r.x - 1 && x < r.x + r.w + 1 && y >= r.y - 1 && y < r.y + r.h + 1; }
@@ -104,9 +104,9 @@ static void load(void) { if (FILE* f = fopen(FOLDER "options.txt", "r")) { int v
 static u8* whole_file(const char* n, u32* size) { FILE* f = fopen(n, "rb"); if (!f) return nullptr; fseek(f, 0, SEEK_END); *size = ftell(f); rewind(f); u8* p = (u8*)malloc(*size); if (p && fread(p, 1, *size, f) != *size) { free(p); p = nullptr; } fclose(f); return p; }
 static bool start(void)
 {
-    u32 n, z; if (!(file_ = whole_file("romfs:/panel.bin", &n)) || memcmp(file_, "KHP1", 4)) return false; const u32* h = (const u32*)file_; if (h[1] != 8 || h[2] != 4) return false; const u8* p = file_ + 12; for (auto& F : font) { const u32* q = (const u32*)p; F.h = q[0] & 0xFFFF; F.pad = q[0] >> 16; F.base = q[1]; letters_n = q[2]; if (letters_n > 128) return false; const u16* w = (const u16*)(p + 16); u32 at = 0; for (u32 i = 0; i < letters_n; i++) F.w[i] = w[i], F.at[i] = at, at += (w[i] + F.pad) * F.h; F.px = p + 16 + ((letters_n * 2 + 3) & ~3u); p = F.px + ((q[3] + 3) & ~3u); } pages = (const u16*)p; if (p + 8 * 320 * 240 * 2 != file_ + n) return false;
+    u32 n, z; if (!(file_ = whole_file(say("romfs:/panel.bin", "romfs:/panel_en.bin"), &n)) || memcmp(file_, "KHP1", 4)) return false; const u32* h = (const u32*)file_; if (h[1] != 8 || h[2] != 4) return false; const u8* p = file_ + 12; for (auto& F : font) { const u32* q = (const u32*)p; F.h = q[0] & 0xFFFF; F.pad = q[0] >> 16; F.base = q[1]; letters_n = q[2]; if (letters_n > 128) return false; const u16* w = (const u16*)(p + 16); u32 at = 0; for (u32 i = 0; i < letters_n; i++) F.w[i] = w[i], F.at[i] = at, at += (w[i] + F.pad) * F.h; F.px = p + 16 + ((letters_n * 2 + 3) & ~3u); p = F.px + ((q[3] + 3) & ~3u); } pages = (const u16*)p; if (p + 8 * 320 * 240 * 2 != file_ + n) return false;
     if (u8* f = whole_file("romfs:/faces.bin", &z)) { const u32 k = ((u32*)f)[1]; const u8* q = f + 8; for (u32 i = 0; i < k; i++) { Face x; memcpy(&x, q, 36); x.px = (const u16*)(q + 36); q += 36 + x.n * FACE * FACE * 2; face.push_back(x); } }
-    if (u8* f = whole_file("romfs:/names.bin", &z)) { const u32 k = ((u32*)f)[1]; std::vector<char>* s = new std::vector<char>; s->reserve(z + k); u8* q = f + 8; for (u32 i = 0; i < k; i++) { const u32 id = q[0] | q[1] << 8; if (id >= names.size()) names.resize(id + 1, Name{0, nullptr}); const char* at = s->data() + s->size(); s->insert(s->end(), (char*)q + 4, (char*)q + 4 + q[3]); s->push_back(0); names[id] = {q[2], at}; q += 4 + q[3]; } free(f); }
+    if (u8* f = whole_file(say("romfs:/names.bin", "romfs:/names_en.bin"), &z)) { const u32 k = ((u32*)f)[1]; std::vector<char>* s = new std::vector<char>; s->reserve(z + k); u8* q = f + 8; for (u32 i = 0; i < k; i++) { const u32 id = q[0] | q[1] << 8; if (id >= names.size()) names.resize(id + 1, Name{0, nullptr}); const char* at = s->data() + s->size(); s->insert(s->end(), (char*)q + 4, (char*)q + 4 + q[3]); s->push_back(0); names[id] = {q[2], at}; q += 4 + q[3]; } free(f); }
     fb = (u16*)gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, NULL, NULL); ready = true; return true;
 }
 static void off(void) { if (!on) return; on = false; drawn = -1; svcSleepThread(1000000); printf("\x1b[0m\x1b[2J\x1b[H"); }      /* the text again: something is wrong, or the end */

@@ -3,7 +3,9 @@ fix(name, data) -> data with new buttons (or the same data). PLACES (gate8/butto
 usage: buttons.py find | buttons.py show (build/x_buttons.png)"""
 import sys, os, re, json, struct, hashlib, numpy as np
 HERE = os.path.expanduser('~/kh2-3ds/'); sys.path[:0] = [HERE + x for x in ('gate3', 'gate7', 'build')]; import kh2fs as K, x_imgd as I
-_cwd = os.getcwd(); import panel; JSON = HERE + 'gate8/buttons.json'; PLACES = json.load(open(JSON)) if os.path.exists(JSON) else {}; AUTO = HERE + 'gate8/buttons_auto.json'; PICS, FILES = json.load(open(AUTO)) if os.path.exists(AUTO) else ({}, [])      # PICS: md5 of a picture -> its buttons, FILES: the disc's files with such pictures (find2)
+_cwd = os.getcwd(); OLD = K      # OLD: the owner's disc, the patterns come from there (K: the disc that is searched)
+if os.environ.get('KH2ISO'): import importlib.util as _u; _e = os.environ.pop('KH2ISO'); _s = _u.spec_from_file_location('kh2fs_old', HERE + 'gate3/kh2fs.py'); OLD = _u.module_from_spec(_s); _s.loader.exec_module(OLD); os.environ['KH2ISO'] = _e
+import panel; SET = os.environ.get('BUTTONS', ''); JSON = HERE + 'gate8/buttons%s.json' % SET; PLACES = json.load(open(JSON)) if os.path.exists(JSON) else {}; AUTO = HERE + 'gate8/buttons%s_auto.json' % SET; PICS, FILES = json.load(open(AUTO)) if os.path.exists(AUTO) else ({}, [])      # PICS: md5 of a picture -> its buttons, FILES: the disc's files with such pictures (find2)
 KIND = re.compile(r'obj/.*\.a\.fm|limit/.*\.bar|msn/.*\.bar'); FONTS = ('00font.bar', '10font.bar', 'msg/jp/fontinfo.bar') + tuple('msg/jp/%s.bar' % w for w in 'al bb ca di eh es hb he lk lm mu nm po tr tt wi wm'.split())      # dc has no buttons
 FIELDS = tuple('field2d/jp/%s0field.2dd' % w for w in 'al bb ca dc di eh es hb he lk lm mu nm po tr tt wi wm zz'.split())
 def every(): return ['msg/jp/fontimage.bar'] + sorted({*PLACES, *FILES, *FONTS, *(n for n in FIELDS if K.has(n))})
@@ -113,7 +115,7 @@ def find():
         h, w = t.shape[:2]; H, W = a.shape[:2]; m = np.ones((h, w), 'f4') if m is None else m; q = (H, W); s = 0; F = lambda x: rfft2(x[::-1, ::-1], q); M = F(m)
         for c in range(4): s = s + irfft2(rfft2(a[..., c]**2)*M - 2*rfft2(a[..., c])*F(m*t[..., c]), q) + (m*t[..., c]**2).sum()
         return s[h-1:, w-1:]/(m.sum()*4)
-    R = {}; add = lambda n, *l: R.setdefault(n, []).append(list(l)); names = K.names(); img = lambda n, o=None: (lambda b: rgba(b, b.index(b'IMGD\0\1\0\0') if o is None else o))(bytes(K.read(n)))
+    R = {}; add = lambda n, *l: R.setdefault(n, []).append(list(l)); names = K.names(); img = lambda n, o=None: (lambda b: rgba(b, b.index(b'IMGD\0\1\0\0') if o is None else o))(bytes(OLD.read(n)))
     z = img('field2d/jp/zz0command.2dd'); small = {n: z[y:y+16, 214:230] for n, y in (('A', 160), ('Y', 177), ('B', 194), ('X', 211))}; big = img('field2d/jp/tt0command.2dd')[21:37, 220:235]
     for n in [n for n in names if n.endswith('command.2dd')]:
         a = img(n); o = bytes(K.read(n)).index(b'IMGD\0\1\0\0')
@@ -155,7 +157,7 @@ def find2():
         h, w = t.shape[:2]; H, W = a.shape[:2]; m = np.ones((h, w), 'f4') if m is None else m; q = (H, W); s = 0; F = lambda x: rfft2(x[::-1, ::-1], q); M = F(m)
         for c in range(4): s = s + irfft2(rfft2(a[..., c]**2)*M - 2*rfft2(a[..., c])*F(m*t[..., c]), q) + (m*t[..., c]**2).sum()
         return s[h-1:, w-1:]/(m.sum()*4)
-    img = lambda n, o=None: (lambda b: rgba(b, b.index(b'IMGD\0\1\0\0') if o is None else o))(bytes(K.read(n))); z = img('field2d/jp/zz0command.2dd'); small = {n: z[y:y+16, 214:230] for n, y in (('A', 160), ('Y', 177), ('B', 194), ('X', 211))}
+    img = lambda n, o=None: (lambda b: rgba(b, b.index(b'IMGD\0\1\0\0') if o is None else o))(bytes(OLD.read(n))); z = img('field2d/jp/zz0command.2dd'); small = {n: z[y:y+16, 214:230] for n, y in (('A', 160), ('Y', 177), ('B', 194), ('X', 211))}
     pg = img('msn/jp/AL00_SKATE_01.bar', 0x4df70); T = {'X': pg[288:308, 316:337], 'B': pg[342:362, 316:337], 'Y': pg[342:362, 340:361], 'A': pg[342:362, 363:384]}; yy, xx = np.mgrid[0:20, 0:21]; mk = ((((xx - 10)/9)**2 + ((yy - 9)/8)**2) < 1).astype('f4')
     pad = pg[340:380, 178:216]      # the cross of the controller drawn there; its four small buttons lie beside it
     tags = {'AL14_MS_K': [(30, 80, 24, 11, 'tag', 'L2'), (353, 80, 26, 11, 'tag', 'R2'), (214, 211, 24, 11, 'tag', 'L2')], 'LM02_MS102': [(292, 193, 47, 50, 'round', 'A'), (119, 178, 40, 39, 'round', 'A')], 'LM01_MS201': [(290, 191, 48, 50, 'round', 'X')], 'LM03_MS301': [(333, 194, 29, 30, 'round', 'Y')], 'LM09_MS401': [(367, 191, 47, 50, 'round', 'A')], 'PO06_MS101.': [(357, 128, 31, 31, 'round', 'X')], 'PO06_MS101_FREE': [(372, 128, 30, 31, 'round', 'X')], 'PO07_MS201': [(353, 149, 36, 37, 'round', 'X')], 'PO08_MS301': [(357, 204, 21, 20, 'round', 'X')], 'TR02_MS102': [(269, 77, 19, 11, 'tag', 'L1'), (293, 77, 19, 11, 'tag', 'L2'), (382, 77, 19, 11, 'tag', 'R1'), (405, 77, 19, 11, 'tag', 'R2')]}; pics = {}; files = set(); log = []; H = {K.h32(n): n for n in K.names()}
@@ -180,7 +182,7 @@ def find2():
             if pics[k] and disc: files.add(n)
     for n in sorted(K.names()):
         if KIND.fullmatch(n): work(n, bytes(K.read(n)), True)
-    for p in ('German_RevFinal', 'Title_RevFinal', 'GermanBattle1_RevFinal', 'GermanMap_RevFinal', 'GermanBattle2_RevFinal', 'German_RevUndubFinal'):
+    for p in () if SET else ('German_RevFinal', 'Title_RevFinal', 'GermanBattle1_RevFinal', 'GermanMap_RevFinal', 'GermanBattle2_RevFinal', 'German_RevUndubFinal'):
         b = PA.load(PA.D + p + '.kh2patch')
         for e in PA.entries(b):
             if (n := H.get(e[0])) and KIND.fullmatch(n): work(n, bytes(b[e[1]:e[1]+e[2]]), False)
