@@ -1,4 +1,4 @@
-# Builds the Windows program out of the code in this repo and publishes it. Runs only when a version tag like v0.2 is pushed
+# Builds the Windows program out of the code in this repo and publishes it. Runs only when a version tag like v0.2 is pushed; a release that is already there stays as it is
 name: Release
 on:
   push:
@@ -17,4 +17,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" KH2FM-Builder-windows-x86_64.exe --verify-tag --title "KH2FM Builder ${GITHUB_REF_NAME#v}" --notes-file builder/release_notes.md
+        run: gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" KH2FM-Builder-windows-x86_64.exe --verify-tag --title "KH2FM Builder ${GITHUB_REF_NAME#v}" --notes-file builder/release_notes.md
