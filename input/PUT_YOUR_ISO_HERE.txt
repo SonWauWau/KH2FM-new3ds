@@ -2,6 +2,6 @@ Put your files in here, then start the build (see the README):
 
 1. The game: the .iso of the Japanese Kingdom Hearts II Final Mix (SLPM-66675), not patched. Needed.
 2. English, if you want it: a second copy with the English patch by Crazycatz00 (.iso or .chd).
-3. German, if you want it: the six .kh2patch files of the German patch.
+3. German, if you want it: a copy with the German patch (.iso or .chd), or the six .kh2patch files of the patch.
 
 The names of the discs do not matter. Files in this folder are never uploaded by git.

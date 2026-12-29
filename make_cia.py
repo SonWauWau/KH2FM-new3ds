@@ -70,45 +70,88 @@ class Iso:
             s.files[d[i+33:i+33+d[i+32]].split(b';')[0].decode('latin1')] = (struct.unpack_from('<I', d, i + 2)[0]*2048, struct.unpack_from('<I', d, i + 10)[0]); i += d[i]
     def rd(s, o, n): s.f.seek(o); return s.f.read(n)
     def sum(s, n): return hashlib.sha256(s.rd(*s.files[n])).hexdigest() if n in s.files else ''
-KNOWN = 'Tested: the English patch by Crazycatz00, v0.99.15222.0425r. For German put in the .kh2patch files, not a patched disc'
-def known(i): return i.sum('KH2.IDX') == ENGLISH or os.environ.get('KH2_TRY')      # KH2_TRY=1: take another translated copy all the same
+    def language(s):
+        """which language the menus have: the messages of msg/jp/sys.bar. Where the files lie on the disc and which version of a patch it is does not matter"""
+        try:
+            img = s.files['KH2.IMG'][0]; b = s.rd(*s.files['KH2.IDX'])
+            for k in range(struct.unpack_from('<I', b)[0]):
+                h, h2, bd, off, ln = struct.unpack_from('<IHHII', b, 4 + 16*k)
+                if (h, h2) == SYS: d = s.rd(img + off*2048, ((bd & 0x3FFF) + 1)*2048 if bd & 0x4000 else ln); d = unpack(d) if bd & 0x4000 else d; break
+            else: return ''
+        except (KeyError, IndexError, struct.error): return ''
+        n = {l: sum(d.count(bytes([1, *(0x9A + ord(c) - 97 for c in w), 1])) for w in W_) for l, W_ in (('English', ('the', 'to', 'you', 'with')), ('German', ('der', 'die', 'und', 'nicht')))}; l = max(n, key=n.get); return l if n[l] >= 50 else ''      # the game's own signs: a = 0x9A, blank = 1
+SYS = (0x3A2F587F, 0x329A)      # the two sums of the name msg/jp/sys.bar
+def unpack(s):
+    """the game's own packing, from the end to the front (as in gate3/kh2fs.py)"""
+    i = len(s.rstrip(b'\0')) - 1; key = s[i]; n = int.from_bytes(s[i-4:i], 'big'); i -= 5; o = bytearray(n); d = n - 1
+    while d >= 0 and i >= 0:
+        c = s[i]; i -= 1
+        if c == key and i >= 0:
+            k = s[i]; i -= 1
+            if k > 0 and i >= 0:
+                l = s[i] + 3; i -= 1
+                while l and d >= 0: o[d] = o[d+k]; d -= 1; l -= 1
+                continue
+        o[d] = c; d -= 1
+    return bytes(o)
+HOW = 'For English the Builder needs a disc image that is patched already: make a second copy of your .iso, put the English patch into it with the ISO patcher from the page of the patch, and choose the new file it makes (usually KH2FM.new.iso, not the one you put in)'
+def sort(i, f, notes, asked):
+    """what is this disc? -> game, english, german or nothing (then a note says why). asked: the field it was chosen for in the Windows program"""
+    if 'SLPM_662.33' in i.files: notes.append(f'"{f}" is the first Japanese Kingdom Hearts II (SLPM-66233), not "Final Mix". You need "Kingdom Hearts II Final Mix" (SLPM-66675)'); return
+    if 'SLPM_666.75' not in i.files: notes.append(f'"{f}" is another game or another version. You need the Japanese "Final Mix" (SLPM-66675)'); return
+    if i.sum('SLPM_666.75') == ELF and i.sum('KH2.IDX') == IDX:
+        if asked in ('english', 'german'): notes.append(f'"{f}" is the disc without any patch. ' + (HOW if asked == 'english' else 'For German choose a copy with the German patch in it, or the folder with the six .kh2patch files'))
+        return 'game'
+    l = 'English' if os.environ.get('KH2_TRY') and asked != 'german' else i.language()      # KH2_TRY=1: take any translated copy
+    if l == 'English':
+        if i.sum('KH2.IDX') != ENGLISH and asked in ('english', ''): notes.append(f'"{f}" is English, but not the same copy we tested (v0.99.15222.0425r). It should work all the same')
+        if asked == 'game': notes.append(f'"{f}" has the English patch in it. It belongs into the field for English, the game itself must be the disc without a patch')
+        if asked == 'german': notes.append(f'"{f}" has the English patch in it, not the German one. It belongs into the field for English')
+        return 'english'
+    if l == 'German':
+        if asked in ('game', 'english'): notes.append(f'"{f}" has the German patch in it. It belongs into the field for German' + (', the game itself must be the disc without a patch' if asked == 'game' else ''))
+        return 'german'
+    notes.append(f'"{f}" is a patched copy, but its texts are neither English nor German, so it is not used')
 def look():
-    """what is in the folder input? -> the disc, the English copy, the folder with the German patch"""
-    disc = english = german = None; notes = []; chd = []
+    """what is in the folder input? -> the disc, the English copy, the German copy or the folder with the German patch"""
+    disc = english = german = copy = None; notes = []; chd = []
     if not PICKED: os.makedirs(INPUT, exist_ok=True); places = os.walk(INPUT)
-    else: places = [(os.path.dirname(PICKED[k]), [], [os.path.basename(PICKED[k])]) for k in ('game', 'english') if k in PICKED] + ([x for x in os.walk(PICKED['german']) if any(f.endswith('.kh2patch') for f in x[2])] if 'german' in PICKED else [])
-    if 'german' in PICKED and len(places) == ('game' in PICKED) + ('english' in PICKED): notes.append('There are no .kh2patch files in the folder you chose for German')
+    else: places = [(os.path.dirname(PICKED[k]), [], [os.path.basename(PICKED[k])]) for k in ('game', 'english', 'german') if k in PICKED and (k != 'german' or os.path.isfile(PICKED[k]))]
+    if PICKED and os.path.isdir(PICKED.get('german', '')): patches = [x for x in os.walk(PICKED['german']) if any(f.endswith('.kh2patch') for f in x[2])]; places += patches
+    if PICKED and os.path.isdir(PICKED.get('german', '')) and not patches: notes.append('There are no .kh2patch files in the folder you chose for German')
+    asked = lambda p: next((k for k in ('english', 'german', 'game') if PICKED.get(k) == p), '')
+    def take(i, p, name):
+        nonlocal disc, english, copy; k = sort(i, os.path.basename(name), notes, asked(name))
+        if PICKED and k and PICKED.get(k) != name: return      # in the wrong field: the note says so
+        if k == 'game': disc = p
+        elif k == 'english': english = p
+        elif k == 'german': copy = p
     for d, _, F in places:
         if {g + '.kh2patch' for g in GERMAN} <= set(F): german = d
+        elif PICKED and d == os.path.dirname(PICKED.get('english', '')) and any(f.endswith('.kh2patch') for f in F): notes.append(f'"{F[0]}" is only the patch. ' + HOW)
         elif any(f.endswith('.kh2patch') for f in F): notes.append('There are .kh2patch files, but not all six of the German patch: ' + ', '.join(g for g in GERMAN if g + '.kh2patch' not in F) + ' missing')
         for f in sorted(F):
             p = os.path.join(d, f)
             if f.lower().endswith('.chd'): chd.append(p); continue
             if os.path.getsize(p) < 1 << 30: 
                 if f.lower().endswith(('.zip', '.7z', '.rar')): notes.append(f'"{f}" is packed: unpack it first')
-                elif PICKED and not f.endswith('.kh2patch'): notes.append(f'"{f}" is too small to be the disc')
+                elif asked(p) and not f.endswith('.kh2patch'): notes.append(f'"{f}" is too small to be the disc')
                 continue
             if f.lower().endswith(('.zip', '.7z', '.rar')): notes.append(f'"{f}" is packed: unpack it first'); continue
             try: i = Iso(p)
             except Exception: notes.append(f'"{f}" is not a disc image I can read (it must be an .iso)'); continue
-            if 'SLPM_666.75' not in i.files: notes.append(f'"{f}" is another game or another version. You need the Japanese "Final Mix" (SLPM-66675)'); continue
-            if i.sum('SLPM_666.75') == ELF and i.sum('KH2.IDX') == IDX: disc = p
-            elif i.sum('SLPM_666.75') == ELF: notes.append(f'"{f}" is Final Mix, but changed by a patch I do not know')
-            elif known(i): english = p
-            else: notes.append(f'"{f}" is a patched copy I do not know, so it is not used. ' + KNOWN)
+            take(i, p, p)
+    if PICKED and not disc and PICKED.get('game') not in chd: return disc, english, german or copy, list(dict.fromkeys(notes))      # the game is wrong: say so before the long unpacking
     for p in chd:
         o = W + '/chd/' + hashlib.sha256((os.path.basename(p) + str(os.path.getsize(p))).encode()).hexdigest()[:12] + '.iso'
         if not os.path.exists(o):
             say(f'   Unpacking "{os.path.basename(p)}" (a few minutes) ...'); os.makedirs(W + '/chd', exist_ok=True)
-            if subprocess.run([sys.executable, HERE + '/tools/unchd.py', p, o + '.part'], stdout=subprocess.DEVNULL).returncode: notes.append(f'"{os.path.basename(p)}" could not be unpacked'); continue
+            if subprocess.run([sys.executable, HERE + '/tools/unchd.py', p, o + '.part'], stdout=subprocess.DEVNULL).returncode: os.path.exists(o + '.part') and os.remove(o + '.part'); notes.append(f'"{os.path.basename(p)}" could not be unpacked. Turn it into an .iso first (chdman extractdvd, or extractcd if it was made as a CD) and choose that'); continue
             os.replace(o + '.part', o)
         try: i = Iso(o)
         except Exception: notes.append(f'"{os.path.basename(p)}" is not a disc I can read'); continue
-        if i.sum('SLPM_666.75') == ELF and i.sum('KH2.IDX') == IDX: disc = o
-        elif 'SLPM_666.75' in i.files and known(i): english = o
-        elif 'SLPM_666.75' in i.files: notes.append(f'"{os.path.basename(p)}" is a patched copy I do not know, so it is not used. ' + KNOWN)
-        else: notes.append(f'"{os.path.basename(p)}" is another game or another version')
-    return disc, english, german, notes
+        take(i, o, p)
+    return disc, english, german or copy, list(dict.fromkeys(notes))
 # ---- downloads
 def fetch(url, want, to, head={}, size=0):
     if os.path.exists(to) and sha(to) == want: return to
@@ -165,7 +208,7 @@ def step_models():
     if bad: open(LOGS + '/models.txt', 'w').write('\n'.join(f'{x}: {e}' for x, e in bad)); raise Stop(f'{len(bad)} models could not be converted, the first one: {bad[0][0]}\n{bad[0][1]}\nAll of them are in logs/models.txt. Start again to try only these.')
     run('models', 'mkdir -p build/game', 'python3 gate7/pack.py')
 def step_movies(): run('movies', 'mkdir -p build/game build/movie_tmp', 'g++ -O2 -o build/game/etcenc gate7/etcenc.cpp', 'python3 gate7/movie.py all', 'python3 gate7/movie.py disc0 $PWD/build/game/disc.0')
-def step_german(): run('german', 'mkdir -p build/game', 'g++ -O2 -o build/packer gate8/pack.cpp', 'python3 gate8/german.py german')
+def step_german(): run('german', 'mkdir -p build/game', 'if [ -e build/german/de.iso ]; then python3 gate8/from_disc.py; fi', 'g++ -O2 -o build/packer gate8/pack.cpp', 'python3 gate8/german.py german')
 def step_english(): run('english', 'mkdir -p build/game', 'g++ -O2 -o build/packer gate8/pack.cpp', 'python3 gate8/english.py')
 def step_original(): run('original', 'mkdir -p build/game', 'g++ -O2 -o build/packer gate8/pack.cpp', 'python3 gate8/german.py original')
 def step_card():
@@ -193,7 +236,7 @@ def main():
         if k in PICKED and disc and not x: raise Stop(f'What you chose for {n} cannot be used, the line with the ! above says why. Choose another one, or leave {n} empty.')
     if not disc and PICKED: raise Stop('The game you chose is not the right one. It must be the .iso of the Japanese "Kingdom Hearts II Final Mix" (SLPM-66675), not patched. The line with the ! above says what is wrong with it.')
     if not disc: raise Stop('I did not find the game. Put the .iso of the Japanese "Kingdom Hearts II Final Mix" (SLPM-66675, not patched) into this folder:\n   ' + show(INPUT) + '\nThe name of the file does not matter. Then start again.' + ('\n(The unpatched disc is needed even with a translation: the app is made from it.)' if english or notes else ''))
-    say(f'   Game:    {os.path.basename(disc)}   OK'); say('   English: ' + ('yes' if english else 'no (put a copy with the English patch by Crazycatz00 beside it, .iso or .chd)')); say('   German:  ' + ('yes' if german else 'no (put the six .kh2patch files of the German patch beside it)'))
+    say(f'   Game:    {os.path.basename(disc)}   OK'); say('   English: ' + ('yes' if english else 'no (put a copy with the English patch by Crazycatz00 beside it, .iso or .chd)')); say('   German:  ' + ('yes' if german else 'no (put a copy with the German patch beside it, .iso or .chd, or its six .kh2patch files)'))
     if not english and not german: say('   Without a translation the menus and texts are Japanese (the voices are English).')
     if os.environ.get('KH2_ONLY') == 'check': return
     real = '/mnt/c' if 'microsoft' in os.uname().release.lower() and os.path.isdir('/mnt/c') and not W.startswith('/mnt/') else W; needs = collections.Counter()      # inside Windows the disk of Linux only looks big: what counts is drive C:
@@ -204,10 +247,10 @@ def main():
     if RAM < 3.5: say(f'   ! Only {RAM:.1f} GB of memory for this. It may be too little: close other programs. A PC with 8 GB or more is better.')
     os.makedirs(DONE, exist_ok=True); os.makedirs(R, exist_ok=True); shutil.rmtree(LOGS, ignore_errors=True); os.makedirs(LOGS)
     for d in CODE: shutil.copytree(f'{HERE}/{d}', f'{R}/{d}', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
-    link(disc, R + '/disc.iso'); link(german, R + '/german_patch'); os.makedirs(R + '/build/english', exist_ok=True); link(english, R + '/build/english/en.iso')
+    link(disc, R + '/disc.iso'); os.makedirs(R + '/build/german', exist_ok=True); copy = german and os.path.isfile(german); link(german if copy else None, R + '/build/german/de.iso'); link(R + '/build/german/patch' if copy else german, R + '/german_patch'); copy or shutil.rmtree(R + '/build/german/patch', ignore_errors=True); os.makedirs(R + '/build/english', exist_ok=True); link(english, R + '/build/english/en.iso')
     os.makedirs(W + '/bin', exist_ok=True); ninja = shutil.which('ninja'); open(W + '/bin/ninja', 'w').write(f'#!/bin/sh\nexec {ninja} -j {JOBS} "$@"\n'); os.chmod(W + '/bin/ninja', 0o755)
     size = lambda f: f'{os.path.basename(f)} {os.path.getsize(f)}' if f else 'none'
-    lang = size(english) + (size(german + '/German_RevFinal.kh2patch') if german else 'none'); T = code('tools', 'patches'); conv = code('gate3', 'gate6')
+    lang = size(english) + (Iso(english).sum('KH2.IDX') if english else '') + ('none' if not german else size(german) + Iso(german).sum('KH2.IDX') if copy else size(german + '/German_RevFinal.kh2patch')); T = code('tools', 'patches'); conv = code('gate3', 'gate6')
     steps = [('downloads', 'Getting the tools', step_downloads, repr((FILES, MAKEROM, GITS))), ('devkit', 'Getting the compiler for the 3DS (233 MB)', step_devkit, repr(LAYERS)), ('recompiler', 'Building the translator', step_recompiler, code('patches')),
         ('program', 'Reading the program from your disc', step_program, T), ('translate', 'Translating the PS2 program', step_translate, T), ('lean', 'Making the translation fast', step_lean, T), ('sound', 'Translating sound and graphics programs', step_sound, T + code('gate2', 'gate4', 'gate6', 'gate7')),
         ('models', 'Converting 2,500 rooms and characters (the longest step)', step_models, conv), ('movies', 'Converting the 12 movies', step_movies, code('gate3'))]

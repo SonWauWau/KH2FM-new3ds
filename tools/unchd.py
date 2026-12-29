@@ -120,7 +120,9 @@ def work(a):
             o.append(r)
     return L[0][0], o, bad
 if __name__ == '__main__':
-    p, out = sys.argv[1:3]; t = time.time(); codecs, size, hb, M = read_map(open(p, 'rb')); print('pieces', len(M), {(codecs[c].decode() if c < 4 else 'as it is' if c == 4 else 'repeated'): n for c, n in collections.Counter(m[0] for m in M).items()}, flush=True)
+    p, out = sys.argv[1:3]; t = time.time(); codecs, size, hb, M = read_map(open(p, 'rb')); bad = [c for c in codecs if c.strip(b'\0') and c not in (b'lzma', b'zlib', b'huff', b'flac')]
+    if bad or hb % 2048: raise SystemExit('This .chd is packed in a way I cannot read: ' + (', '.join(c.decode('latin1') for c in bad) or 'pieces of %d bytes' % hb))      # now: in the pool it would wait for ever
+    print('pieces', len(M), {(codecs[c].decode() if c < 4 else 'as it is' if c == 4 else 'repeated'): n for c, n in collections.Counter(m[0] for m in M).items()}, flush=True)
     S = 4096; J = ((p, codecs, hb, [(i + j, m) for j, m in enumerate(M[i:i+S])]) for i in range(0, len(M), S)); bad = []; later = []
     with open(out, 'w+b') as g, Pool() as P:
         for a, o, b in P.imap(work, J):
@@ -131,3 +133,4 @@ if __name__ == '__main__':
         for i in later: g.seek(M[i][1]*hb); r = g.read(hb); g.seek(i*hb); g.write(r)
         g.truncate(size)
     print('bad pieces', len(bad), bad[:5], '%.0f s' % (time.time() - t))
+    if bad: raise SystemExit('This .chd is damaged: %d pieces are wrong' % len(bad))

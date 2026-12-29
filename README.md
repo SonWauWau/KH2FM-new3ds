@@ -48,8 +48,8 @@ You need no knowledge of programming. Your part takes about 15 minutes, the PC d
 - [ ] 8 GB free on the SD card of the 3DS
 - [ ] A PC with Windows 10 or 11 (64 bit), 8 GB of memory and 30 GB free on drive C:
 - [ ] **Your own disc** of the Japanese *Kingdom Hearts II Final Mix* (SLPM-66675) as an `.iso` file, **not patched**
-- [ ] If you want English texts: a **second** copy of the disc with the English patch by Crazycatz00 (tested with v0.99.15222.0425r), as `.iso` or `.chd`
-- [ ] If you want German texts: the six `.kh2patch` files of the German patch
+- [ ] If you want English texts: a **second** copy of the disc with the English patch by Crazycatz00 already in it, as `.iso` or `.chd` (tested with v0.99.15222.0425r). If you patch it yourself, choose the new file the patcher makes (usually `KH2FM.new.iso`), not the one you put in. The patch file alone is not enough
+- [ ] If you want German texts: a copy of the disc with the German patch already in it, as `.iso` or `.chd`, **or** the six `.kh2patch` files of the patch
 
 Without a translation the texts are Japanese and the voices are English. You can have English and German together, the app asks at the start.
 
@@ -65,7 +65,7 @@ Windows says "Windows protected your PC"? That comes with every small program th
 
 1. **The game:** the `.iso` of the Japanese disc. This one is needed.
 2. **English**, if you want it: the copy with the English patch, `.iso` or `.chd`.
-3. **German**, if you want it: the folder with the six `.kh2patch` files.
+3. **German**, if you want it: the copy with the German patch, `.iso` or `.chd`, or the folder with the six `.kh2patch` files.
 4. **Where to put the result:** any folder with 8 GB of room.
 
 You can also drag the files into the fields.
@@ -106,7 +106,7 @@ To quit, hold **START + SELECT** for one second.
 
 | What you see | What to do |
 |---|---|
-| "The game you chose is not the right one" | It must be the Japanese disc as it was sold, without any patch, unpacked (not `.zip`, `.7z`, `.rar`). The line with a `!` says what is wrong |
+| "The game you chose is not the right one" | It must be the Japanese *Final Mix* (SLPM-66675, not the first Kingdom Hearts II, SLPM-66233) as it was sold, without any patch, unpacked (not `.zip`, `.7z`, `.rar`). The line with a `!` says what is wrong |
 | "This place cannot be read from Linux" | Copy the file to a folder on drive C: and choose it there |
 | "Could not download" | Check your internet connection and press Start again |
 | "Not enough room" | Make room on the drive it names and press Start again |
@@ -139,7 +139,7 @@ On Ubuntu and Debian it installs what is missing (it asks for your password), on
 input
  ├─ my game.iso              the Japanese disc, needed
  ├─ my game english.chd      only for English
- └─ german                   only for German, the six .kh2patch files
+ └─ my game german.iso       only for German, or a folder with the six .kh2patch files
 ```
 
 ## For developers

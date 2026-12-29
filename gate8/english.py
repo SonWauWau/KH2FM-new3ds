@@ -53,7 +53,9 @@ def main(tell=None):
         old = bytes(K._open(o)); d = bytes(E.get(e)); say['files of the patch'] += d != old
         if d == old and nm not in every: continue
         if nm.startswith('msg/jp/') and nm[7:-4] in TEXTS: d, c = texts(nm[7:-4], d, tell); say['messages with other buttons'] += c
-        d_ = buttons.fix(nm, d); assert len(d_) == len(d); say['pictures with new buttons'] += d_ != d; d = d_
+        try: d_ = buttons.fix(nm, d); assert len(d_) == len(d)
+        except Exception as e: d_ = d; say['pictures left as they are'] += 1; print('no new buttons in', nm, repr(e)[:200])      # another version of the patch may have other pictures
+        say['pictures with new buttons'] += d_ != d; d = d_
         if d == old: continue
         a = at; now[k] = put(d, not o[0] & 0x4000); moved.append((BASE + a, IMG + o[1]))
     def change(t):      # the patch's own lists (they have the lines of the new files), with our places

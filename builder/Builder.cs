@@ -38,14 +38,14 @@ class Builder : Form
     }
     Builder()
     {
-        SuspendLayout(); AutoScaleDimensions = new SizeF(96F, 96F); AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 9.5F); Text = "KH2FM Builder 0.1"; ClientSize = new Size(760, 640); MinimumSize = new Size(700, 600); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.White;
+        SuspendLayout(); AutoScaleDimensions = new SizeF(96F, 96F); AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 9.5F); Text = "KH2FM Builder 0.2"; ClientSize = new Size(760, 640); MinimumSize = new Size(700, 600); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.White;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         var head = new Panel { Bounds = new Rectangle(0, 0, 760, 74), BackColor = Color.FromArgb(24, 32, 78), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         head.Controls.Add(new Label { Text = "Kingdom Hearts II Final Mix for New 3DS", Font = new Font("Segoe UI Semibold", 15F), ForeColor = Color.White, AutoSize = true, Location = new Point(18, 10) });
         head.Controls.Add(new Label { Text = "Builds the app from your own disc. Nothing of the game is inside this program.", ForeColor = Color.FromArgb(190, 200, 240), AutoSize = true, Location = new Point(20, 44) }); Controls.Add(head);
         Row(0, "game", "1.  The game (needed)", "The .iso of the Japanese Final Mix, SLPM-66675, not patched", false);
-        Row(1, "english", "2.  English (optional)", "A second copy of the disc with the English patch by Crazycatz00, .iso or .chd", false);
-        Row(2, "german", "3.  German (optional)", "The folder with the six .kh2patch files", true);
+        Row(1, "english", "2.  English (optional)", "A copy with the English patch in it, .iso or .chd", false);
+        Row(2, "german", "3.  German (optional)", "A copy with the German patch in it, .iso or .chd (or its .kh2patch files)", false);
         Row(3, "output", "4.  Where to put the result", "A folder with 8 GB of room. Later you copy it to the SD card", true);
         start = Knob("Start", 20, 326, 130, Start); start.Font = new Font("Segoe UI Semibold", 11F); start.BackColor = Color.FromArgb(44, 92, 200); start.ForeColor = Color.White; start.FlatStyle = FlatStyle.Flat;
         open = Knob("Open the result", 164, 326, 150, delegate { Process.Start("explorer.exe", "\"" + box["output"].Text + "\""); }); card = Knob("Copy to SD card...", 324, 326, 150, delegate { CopyCard(); }); logs = Knob("Logs", 484, 326, 80, delegate { var l = Path.Combine(CODE, "logs"); Process.Start("explorer.exe", "\"" + (Directory.Exists(l) ? l : HOME) + "\""); });
@@ -61,11 +61,11 @@ class Builder : Form
     {
         int y = 86 + n*58; Controls.Add(new Label { Text = title, Font = new Font("Segoe UI Semibold", 9.5F), AutoSize = true, Location = new Point(18, y) }); Controls.Add(new Label { Text = hint, ForeColor = Color.DimGray, AutoSize = true, Location = new Point(224, y) });
         var b = new TextBox { Bounds = new Rectangle(20, y + 22, 560, 25), AllowDrop = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, AccessibleName = key }; box[key] = b; Controls.Add(b); inputs.Add(b); b.TextChanged += delegate { Look(); };
-        b.DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; }; b.DragDrop += (s, e) => { var f = ((string[])e.Data.GetData(DataFormats.FileDrop))[0]; b.Text = folder && File.Exists(f) ? Path.GetDirectoryName(f) : f; };
+        b.DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; }; b.DragDrop += (s, e) => { var f = ((string[])e.Data.GetData(DataFormats.FileDrop))[0]; b.Text = (folder && File.Exists(f)) || (key == "german" && f.EndsWith(".kh2patch", StringComparison.OrdinalIgnoreCase)) ? Path.GetDirectoryName(f) : f; };
         var c = Knob("Choose...", 590, y + 21, 96, delegate
         {
             if (folder) using (var d = new FolderBrowserDialog { Description = hint, SelectedPath = Directory.Exists(b.Text) ? b.Text : "" }) { if (d.ShowDialog(this) == DialogResult.OK) b.Text = d.SelectedPath; }
-            else using (var d = new OpenFileDialog { Title = hint, Filter = "Discs (*.iso, *.chd)|*.iso;*.chd|All files|*.*" }) { if (d.ShowDialog(this) == DialogResult.OK) b.Text = d.FileName; }
+            else using (var d = new OpenFileDialog { Title = hint, Filter = (key == "german" ? "Discs and patches (*.iso, *.chd, *.kh2patch)|*.iso;*.chd;*.kh2patch" : "Discs (*.iso, *.chd)|*.iso;*.chd") + "|All files|*.*" }) { if (d.ShowDialog(this) == DialogResult.OK) b.Text = key == "german" && d.FileName.EndsWith(".kh2patch", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(d.FileName) : d.FileName; }
         }); c.Anchor = AnchorStyles.Top | AnchorStyles.Right; inputs.Add(c); var x = Knob("X", 692, y + 21, 48, delegate { b.Text = ""; }); x.Anchor = AnchorStyles.Top | AnchorStyles.Right; x.AccessibleName = "Clear " + key; inputs.Add(x);
     }
     Button Knob(string t, int x, int y, int w, Action a) { var b = new Button { Text = t, Bounds = new Rectangle(x, y, w, y > 320 ? 34 : 27), UseVisualStyleBackColor = true }; b.Click += delegate { a(); }; Controls.Add(b); return b; }
@@ -89,7 +89,7 @@ class Builder : Form
         if (running) { if (MessageBox.Show(this, "Stop now? Nothing is lost: the next time it goes on with the step it is at now.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { Status("Stopping ..."); new Thread(StopBuild).Start(); } return; }
         var v = box.ToDictionary(b => b.Key, b => b.Value.Text.Trim().Trim('"')); string no = null;
         if (v["game"] == "") no = "Please choose the game first: the .iso of the Japanese Final Mix."; else if (!File.Exists(v["game"])) no = "The game is not there: " + v["game"];
-        else if (v["english"] != "" && !File.Exists(v["english"])) no = "The English copy is not there: " + v["english"]; else if (v["german"] != "" && !Directory.Exists(v["german"])) no = "The folder for German is not there: " + v["german"]; else if (v["output"] == "") no = "Please choose a folder for the result.";
+        else if (v["english"] != "" && !File.Exists(v["english"])) no = "The English copy is not there: " + v["english"]; else if (v["german"] != "" && !Directory.Exists(v["german"]) && !File.Exists(v["german"])) no = "The German copy or folder is not there: " + v["german"]; else if (v["output"] == "") no = "Please choose a folder for the result.";
         foreach (var x in v.Values) if (x.StartsWith(@"\\")) no = "This is on another computer or inside Linux:\n" + x + "\n\nPlease use a folder on a drive of this PC.";
         if (no == null) try { v["output"] = Path.GetFullPath(v["output"]); if (Path.GetPathRoot(v["output"]) == v["output"]) no = "Please choose a folder, not a whole drive. The files get onto the SD card with the button \"Copy to SD card\" afterwards."; else Directory.CreateDirectory(v["output"]); } catch (Exception e) { no = "The folder for the result cannot be used: " + e.Message; }
         if (no != null) { MessageBox.Show(this, no, Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }

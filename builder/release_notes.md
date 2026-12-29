@@ -7,3 +7,9 @@ Builds Kingdom Hearts II Final Mix for New 3DS / New 2DS from **your own disc**.
 The [guide on the front page](https://github.com/SonWauWau/KH2FM-new3ds#make-your-own-app-step-by-step) explains every step.
 
 This is an early version. Not tested yet: a PC that has no Linux (WSL) so far. Please report problems under Issues, but never attach the game, the patches or the result.
+
+**New in 0.2**
+
+- English: any copy with the English patch in it is taken now, also one you patched yourself. Version 0.1 took only one exact copy.
+- German: a copy with the German patch in it (`.iso` or `.chd`) is taken too, not only the `.kh2patch` files.
+- Clearer messages if a file is the wrong one, and a `.chd` that cannot be read no longer hangs.
