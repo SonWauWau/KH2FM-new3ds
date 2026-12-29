@@ -1,4 +1,4 @@
-# Kingdom Hearts II Final Mix for New 3DS
+# Kingdom Hearts II Final Mix for New 3DS v.01
 
 Tools and our own code to run **your own** copy of Kingdom Hearts II Final Mix (PS2) on a New Nintendo 3DS / New 2DS XL. The PS2 program is translated once, on your PC, into a real 3DS program (static recompilation), so there is no emulator involved.
 
