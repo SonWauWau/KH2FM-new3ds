@@ -46,6 +46,8 @@ AccessControlInfo:
   SpecialMemoryArrange          : true
   IORegisterMapping:
    - 1ff00000-1ff7ffff
+  MemoryMapping:
+   - 1f000000-1f5fffff:r
   SystemCallAccess:
     ControlMemory: 1
     QueryMemory: 2

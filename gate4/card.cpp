@@ -39,16 +39,22 @@ static int put(const std::string& to, const std::vector<u8>& b)      /* 0 or an 
 static std::function<int()> job; static std::function<void(int&)> then; static bool pending = false; static int got = 0;
 #ifdef __3DS__
 #include <3ds.h>
-bool card_beside = false; float card_took = 0, card_longest = 0; static LightEvent c_go, c_done; static bool c_there = false;
+bool card_beside = false; float card_took = 0, card_longest = 0; static LightEvent c_go, c_done; static bool c_there = false; static Thread c_th = NULL; static volatile bool c_leave = false; long card_wrote = -1000000;      /* the picture in which the game wrote last */
 /* the library has one place for the names of files, for all threads: who opens a file while the game runs, does it behind this door */
 static struct Door { LightLock l; Door() { LightLock_Init(&l); } } door; void card_door(bool in) { if (in) LightLock_Lock(&door.l); else LightLock_Unlock(&door.l); }
-static void c_thread(void*) { for (;;) { LightEvent_Wait(&c_go); const u64 t = svcGetSystemTick(); card_door(true); got = job(); card_door(false); const float m = (svcGetSystemTick() - t) / CPU_TICKS_PER_MSEC; card_took += m; card_longest = std::max(card_longest, m); LightEvent_Signal(&c_done); } }
-static bool beside(void) { static bool tried = false; if (card_beside && !tried) { tried = true; LightEvent_Init(&c_go, RESET_ONESHOT); LightEvent_Init(&c_done, RESET_STICKY); LightEvent_Signal(&c_done); c_there = threadCreate(c_thread, NULL, 32 << 10, 0x2D, 0, true) != NULL; } return c_there; }
+static void c_thread(void*) { for (;;) { LightEvent_Wait(&c_go); if (c_leave) return; const u64 t = svcGetSystemTick(); card_door(true); got = job(); card_door(false); const float m = (svcGetSystemTick() - t) / CPU_TICKS_PER_MSEC; card_took += m; card_longest = std::max(card_longest, m); LightEvent_Signal(&c_done); } }
+static bool beside(void) { static bool tried = false; if (card_beside && !tried) { tried = true; LightEvent_Init(&c_go, RESET_ONESHOT); LightEvent_Init(&c_done, RESET_STICKY); LightEvent_Signal(&c_done); c_there = (c_th = threadCreate(c_thread, NULL, 32 << 10, 0x2D, 0, false)) != NULL; } return c_there; }
 void card_rest(void) { if (c_there) LightEvent_Wait(&c_done); }      /* before the app ends */
+bool card_stop(void) { if (!c_there) return true; if (LightEvent_WaitTimeout(&c_done, 60000000000ll)) return false; c_leave = true; LightEvent_Signal(&c_go); if (R_FAILED(threadJoin(c_th, 2000000000ull))) return false; threadFree(c_th); c_there = false; return true; }      /* what is being written is finished first */
 bool card_works(void) { return c_there && !LightEvent_TryWait(&c_done); }      /* the card is being read or written right now */
 static bool over(void) { return LightEvent_TryWait(&c_done); } static void start(void) { LightEvent_Clear(&c_done); LightEvent_Signal(&c_go); }
 #else
 static bool beside(void) { return false; } static void card_rest(void) {} static bool over(void) { return true; } static void start(void) {}
+#endif
+#ifdef __3DS__
+static void card_mark(void) { card_wrote = frames; }
+#else
+static void card_mark(void) {}
 #endif
 static void settle(void) { if (!pending) return; card_rest(); pending = false; result = got; then(result); }
 static void work(int c, std::function<int()> f, std::function<void(int&)> t) { cmd = c; when = now + 600000; job = std::move(f); then = std::move(t); if (beside()) pending = true, start(); else { result = job(); then(result); } ret(0); }
@@ -70,12 +76,12 @@ bool card_call(const std::string& n)
     }
     else if (n == "sceMcClose")
     {
-        auto f = fd.find(a0); if (f == fd.end()) return go(3, -4), true; if (!f->second.changed) { fd.erase(f); return go(3, 0), true; } auto o = std::make_shared<File>(std::move(f->second)); fd.erase(f);
+        auto f = fd.find(a0); if (f == fd.end()) return go(3, -4), true; if (!f->second.changed) { fd.erase(f); return go(3, 0), true; } card_mark(); auto o = std::make_shared<File>(std::move(f->second)); fd.erase(f);
         work(3, [=] { std::vector<u8> was; return get(o->to, was) && was == o->b ? 0 : put(o->to, o->b); }, [=](int& r) { if (r) note("card: %s NOT WRITTEN", o->to.c_str()); });
     }
     else if (n == "sceMcSeek") { auto f = fd.find(a0); if (f == fd.end()) go(4, -4); else { File& x = f->second; const int64_t t = (int64_t)(s32)a1 + (a2 == 1 ? (int64_t)x.at : a2 == 2 ? (int64_t)x.b.size() : 0); if (t >= 0) x.at = (size_t)t; go(4, (int)x.at); } }
     else if (n == "sceMcRead") { auto f = fd.find(a0); if (f == fd.end()) go(5, -4); else { File& x = f->second; const u32 k = x.at < x.b.size() ? (u32)std::min<size_t>(a2, x.b.size() - x.at) : 0; memcpy(RAM + (a1 & 0x1FFFFFF), x.b.data() + x.at, k); x.at += k; go(5, k); } }
-    else if (n == "sceMcWrite") { auto f = fd.find(a0); if (f == fd.end() || f->second.to.empty() || f->second.at + a2 > 0x800000) go(6, -4); else { File& x = f->second; if (x.at + a2 > x.b.size()) x.b.resize(x.at + a2); memcpy(x.b.data() + x.at, RAM + (a1 & 0x1FFFFFF), a2); x.at += a2; x.changed = true; go(6, a2); } }
+    else if (n == "sceMcWrite") { auto f = fd.find(a0); if (f == fd.end() || f->second.to.empty() || f->second.at + a2 > 0x800000) go(6, -4); else { card_mark(); File& x = f->second; if (x.at + a2 > x.b.size()) x.b.resize(x.at + a2); memcpy(x.b.data() + x.at, RAM + (a1 & 0x1FFFFFF), a2); x.at += a2; x.changed = true; go(6, a2); } }
     else if (n == "sceMcFlush") go(10, 0);
     else if (n == "sceMcMkdir") { if (!there || !path(a2, p)) return go(11, -10), true; work(11, [=] { return mkdir(p.c_str(), 0777) ? -4 : 0; }, [](int&) {}); }
     else if (n == "sceMcChdir")

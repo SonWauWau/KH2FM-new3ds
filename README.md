@@ -100,7 +100,7 @@ SD card
 2. **For sound** (only once per 3DS; skip it if other homebrew has sound already): install and start the small app [DSP1](https://github.com/zoogie/DSP1/releases). It makes the file `3ds/dspfirm.cdc` on your card.
 3. Go back to the HOME menu and start the game. Have fun!
 
-To quit, hold **START + SELECT** for one second.
+The **HOME button** pauses the game: you can go back to it or close it from the HOME menu. Or hold **START + SELECT** for one second to quit.
 
 ### Problems
 

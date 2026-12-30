@@ -20,6 +20,7 @@ extern u64 room_copying;                   /* game side: ticks spent copying wha
 void room_movie(const u8* etc1); void room_locks(void); void* room_memory(u32 n);      /* memory for the chips, from every core */
 bool room_start(bool emulator, bool numbers);      /* the thread on core 2. numbers: one number over everything drawn, for the comparison with the PC (costs time) */
 extern u32 room_evicted, room_fetched, room_failed; extern u64 room_fetching;      /* models thrown out, fetched, that did not fit; ticks for fetching */
+bool room_hold(void); void room_go_on(void); bool room_stop(void);      /* HOME button: the drawing stands still, goes on; the end */
 void room_end(void);                       /* game side: comes back when the last picture is read */
 void room_report(char* to, u32 size);      /* what the general layer did and did not know */
 bool room_chip(void); float room_free(void); const char* room_sizes(void); extern u32 room_models, room_kb; extern char room_error[64];

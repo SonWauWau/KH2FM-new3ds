@@ -37,7 +37,9 @@ namespace panel { static volatile bool on = false; }      /* the lower screen sh
 static void both(const char* f, ...) { LightLock_Lock(&lock); va_list a; if (!panel::on) { va_start(a, f); vprintf(f, a); va_end(a); } if (out) { va_start(a, f); vfprintf(out, f, a); va_end(a); fflush(out); } LightLock_Unlock(&lock); }
 static float ms(u64 t) { return (float)((double)t / CPU_TICKS_PER_MSEC); }
 void host_out(const char* l) { both("%s\n", l); }
-[[noreturn]] void host_end(bool good) { g_done = good ? 1 : 2; for (;;) svcSleepThread(1000000000); }
+static volatile bool hold = false, parked = false, leaving = false;      /* HOME button and the end, see hold_all */
+[[noreturn]] static void stand(void) { for (;;) { if (leaving) threadExit(0); svcSleepThread(20000000); } }
+[[noreturn]] void host_end(bool good) { g_done = good ? 1 : 2; stand(); }
 u8* host_stack(u32 n) { u8* p = (u8*)memalign(64, n); if (!p) { both("no memory for a stack\n"); host_end(false); } return p; }
 std::string host_file(const char* n) { std::string s; const bool test = !strcmp(n, "keys.txt") || !strcmp(n, "warp.txt"); if (test && !emu) return s; FILE* f = fopen((std::string(test ? FOLDER : "romfs:/") + n).c_str(), "rb"); if (!f && test) return s; if (!f) { both("missing: %s\n", n); host_end(false); } fseek(f, 0, SEEK_END); s.resize(ftell(f)); fseek(f, 0, SEEK_SET); if (fread(&s[0], 1, s.size(), f) != s.size()) { both("cannot read %s\n", n); host_end(false); } fclose(f); return s; }
 /* the disc, as two files, because the SD card allows no file of 4 GB: disc.0 up to the file KH2.IMG, disc.1 = KH2.IMG */
@@ -69,10 +71,12 @@ static bool disc_job(void) { if (job.n * 2048 <= SMALL) return disc_direct(job.l
 /* movies: two blocks of eight pictures in turn; while one is shown the other one is read */
 static Handle film; enum { BLOCK = 33792 * 8 }; static struct Reel { u8* b; u64 at; u32 got; volatile bool want; LightEvent done; } reel[2]; static u64 film_size = 0;
 static void reel_order(int k, u64 at) { reel[k].at = at; reel[k].got = 0; LightEvent_Clear(&reel[k].done); reel[k].want = true; LightEvent_Signal(&io_go); }
+static Thread io_th = NULL; static volatile bool io_leave = false;
 static void reader(void*)
 {
     for (;;)
     {
+        if (io_leave) return;
         if (job.want) { const u64 t = svcGetSystemTick(); job.want = false; job.ok = disc_job(); room_fetch(lang.home(job.lsn)); const u64 d = svcGetSystemTick() - t; job.took = ms(d); io_busy += d; LightEvent_Signal(&io_done); continue; }
         bool any = false; for (int first = reel[1].want && reel[1].at < reel[0].at, i = 0; i < 2 && !any; i++) { Reel& r = reel[i ^ first]; if (!r.want) continue; any = true; const u64 t = svcGetSystemTick(); r.want = false; u32 got = 0; if (r.at < film_size) FSFILE_Read(film, &got, r.at, r.b, (u32)std::min<u64>(BLOCK, film_size - r.at)); r.got = got; io_busy += svcGetSystemTick() - t; LightEvent_Signal(&r.done); }
         if (!any) LightEvent_Wait(&io_go);
@@ -86,8 +90,9 @@ static bool film_read(u64 at, u8* to, u32 n)
 static bool reader_start(bool blocking)      /* blocking: the game waits for every read, so that every run is the same (tests) */
 {
     io_wait = blocking; io_small = (u8*)memalign(PAGE, SMALL); LightEvent_Init(&io_go, RESET_ONESHOT); LightEvent_Init(&io_done, RESET_STICKY); for (Reel& r : reel) { r.b = (u8*)memalign(PAGE, BLOCK); r.at = ~0ull - BLOCK * 4; LightEvent_Init(&r.done, RESET_STICKY); LightEvent_Signal(&r.done); if (!r.b) return false; } disc_lines.reserve(2048);
-    return io_small && threadCreate(reader, NULL, 32 << 10, 0x2C, 0, true) != NULL;
+    return io_small && (io_th = threadCreate(reader, NULL, 32 << 10, 0x2C, 0, false)) != NULL;
 }
+static bool reader_stop(void) { if (!io_th) return true; io_leave = true; LightEvent_Signal(&io_go); if (R_FAILED(threadJoin(io_th, 10000000000ull))) return false; threadFree(io_th); io_th = NULL; return true; }
 static u64 picture_began = 0;      /* on the real clock */
 void host_disc_start(u32 lsn, u32 n, u8* to) { LightEvent_Clear(&io_done); job.lsn = lsn; job.n = n; job.to = to; job.want = true; LightEvent_Signal(&io_go); if (disc_lines.size() < 2048) disc_lines.push_back({(u32)frames, lsn, (u16)n, 0, 0, 0}); }
 bool host_disc_ready(void)      /* asked by the game's clock, every quarter of a picture. While the game only waits itself, its clock must not run ahead of the real one: wait here until the real clock is as far */
@@ -105,6 +110,8 @@ struct Pad { u16 buttons; u8 rx, ry, lx, ly; }; extern void (*pad_hook)(Pad&); e
 struct Rec { u32 frame; u16 buttons; u8 rx, ry, lx, ly; u16 zero; };
 /* ---- the controller. Small steps of the sticks are dropped, so that the recording stays small: 5 bits for each direction of the circle pad, 3 for the camera */
 struct Input { u32 frame; u16 buttons, sticks; }; static std::vector<Input> inputs; static bool inputs_full = false; static LightLock padlock; static volatile bool quit = false, live = false, lid = false; static volatile u32 window = 0; static u64 pad_ticks = 0;
+/* the game's thread, between two of its pictures: stand still while the home menu is there. The time counts as waiting for the card, not as work */
+static void park(void) { if (!hold) return; const u64 t = svcGetSystemTick(); parked = true; while (hold) { if (leaving) threadExit(0); svcSleepThread(10000000); } const u64 d = svcGetSystemTick() - t; io_now += d; io_all -= d; parked = false; }
 static u16 pack(int lx, int ly, int rx, int ry) { return (lx + 15) | (ly + 15) << 5 | (rx + 3) << 10 | (ry + 3) << 13; }
 static u8 stick(int k, int n) { return k == n ? 255 : k == -n ? 0 : 128 + k * 127 / n; }
 static void unpack(const Input& i, Pad& p) { p.buttons = i.buttons; p.lx = stick((i.sticks & 31) - 15, 15); p.ly = stick(15 - (i.sticks >> 5 & 31), 15); p.rx = stick((i.sticks >> 10 & 7) - 3, 3); p.ry = stick(3 - (i.sticks >> 13 & 7), 3); }
@@ -120,7 +127,7 @@ static bool sixty_used = false; static u64 spent = 0; static u32 ticks_n = 0;   
  static u64 game_busy = 0, sixty_busy = 0, sixty_wait = 0; static u32 sixty_steps = 0;
 static void steer(Pad& p)      /* the game's thread, once a picture of the game's clock */
 {
-    while (lid && !quit) svcSleepThread(50000000);      /* closed: the game waits */
+    while (lid && !quit) { park(); svcSleepThread(50000000); } park();      /* closed: the game waits */
     if (frames < RULE_FROM) return; live = true; if (test_sixty && frames >= test_sixty) rate_sixty = true;
     if (rate_sixty) sixty_used = true;
     if (frames % 16 == 0) window = window_text((const u8*)RAMAT);
@@ -138,13 +145,14 @@ static void steer(Pad& p)      /* the game's thread, once a picture of the game'
 static u16 *ticks, *copying; static u8* ios; enum { TICKS = STEPS * 2 + 400 }; static u32 last_hash[8192]; static long end_picture = 0;
 void host_picture(long f)
 {
+    park();
     static u64 t0 = 0; const u64 t = svcGetSystemTick(); const long i = f - SHOW_FROM; if (t0 && i >= 0 && i < TICKS) ticks[i] = (u16)std::min(65535.f, ms(t - t0 - io_now - room_waited) * 100), copying[i] = (u16)std::min(65535.f, ms(room_copying) * 100), ios[i] = io_now != 0; if (t0) { if (rate_sixty) sixty_busy += t - t0 - io_now - room_waited, sixty_wait += room_waited, sixty_steps++; const float g = ms(t - t0 - io_now - room_waited); if (g > 0) game_busy += (u64)(g * CPU_TICKS_PER_MSEC); } io_all += io_now; picture_began = t; { const float g = t0 ? ms(t - t0 - io_now - room_waited) : 0; if (g > 0) __atomic_add_fetch(&room_game, (u32)(g * 100), __ATOMIC_RELAXED); __atomic_add_fetch(&room_blocked, (u32)(ms(io_now) + .5f), __ATOMIC_RELAXED); } io_now = 0; room_waited = 0; room_copying = 0; g_picture = f;
     if (emu && f % 100 == 0) { static FILE* h = fopen(FOLDER "heap.txt", "w"); static u64 w0 = 0, g0 = 0, b0 = 0, i0 = 0, v0 = 0, v1 = 0, a0 = 0; static u32 k0 = 0, k1 = 0; extern u64 spu_t[4]; extern u32 spu_k[2]; const u64 w1 = svcGetSystemTick(); if (h) { fprintf(h, "%ld heap %.2f MB used, arena %.2f (%s), graphics free %.1f, models %lu, thrown out %lu; ms for each picture: %.1f, game %.1f, core 2 %.1f, disc %.1f; sound: step %.4f, silent %lu, skipped %lu, moved %lu, held %lu, voices %.1f, for a second: voices %.0f ms, rest %.0f ms, all %.0f ms\n", f, mallinfo().uordblks / 1048576.0, mallinfo().arena / 1048576.0, room_sizes(), room_free(), (unsigned long)room_models, (unsigned long)room_evicted, ms(w1 - w0) / 100, ms(game_busy - g0) / 100, ms(room_busy - b0) / 100, ms(io_all - i0) / 100, snd_ratio, (unsigned long)snd_starved, (unsigned long)snd_skipped, (unsigned long)snd_spliced, (unsigned long)snd_held, (double)(spu_k[1] - k1) / std::max<u32>(1, spu_k[0] - k0), ms(spu_t[0] - v0) * 48000 / std::max<u32>(1, spu_k[0] - k0), ms(spu_t[1] - v1) * 48000 / std::max<u32>(1, spu_k[0] - k0), ms(audio_busy - a0) * 48000 / std::max<u32>(1, spu_k[0] - k0)); k0 = spu_k[0]; k1 = spu_k[1]; v0 = spu_t[0]; v1 = spu_t[1]; a0 = audio_busy; w0 = w1; g0 = game_busy; b0 = room_busy; i0 = io_all; fflush(h); } }
     if (quit) { card_rest(); end_picture = f; page_hashes_c(last_hash); if (emu) if (FILE* d = fopen(FOLDER "ram_end.bin", "wb")) { fwrite((void*)RAMAT, 1, 0x2000000, d); fclose(d); } room_end(); host_end(true); }
     t0 = svcGetSystemTick();
 }
 /* the program ends itself (no memory, a broken container): say so, keep the thread, so the main thread can save and show it */
-static void dead(const char* why) { static volatile bool once = false; if (!once) { once = true; panel::off(); both("\n%s, picture %ld\nheap %.1f of %.0f MB used, graphics %.1f MB free\n", why, (long)g_picture, mallinfo().uordblks / 1048576.0, __ctru_heap_size / 1048576.0, room_free()); g_done = 2; } for (;;) svcSleepThread(1000000000); }
+static void dead(const char* why) { static volatile bool once = false; if (!once) { once = true; panel::off(); both("\n%s, picture %ld\nheap %.1f of %.0f MB used, graphics %.1f MB free\n", why, (long)g_picture, mallinfo().uordblks / 1048576.0, __ctru_heap_size / 1048576.0, room_free()); g_done = 2; } stand(); }
 static void no_memory(size_t n, void* from) { static char s[80]; snprintf(s, sizeof(s), "OUT OF MEMORY: %u KB\nfor %lx", (unsigned)(n >> 10), (unsigned long)from); dead(s); } static void ended(void) { dead("THE PROGRAM ENDED ITSELF"); }
 static void game_main(void*)
 {
@@ -192,9 +200,10 @@ static void lower(const char* name)      /* emulator only: a picture of the lowe
     static u8 l[960]; for (int y = 0; y < 240; y++) { for (int x = 0; x < h; x++) { const u16 c = fb[x * 240 + y]; l[3 * x] = (c & 31) << 3; l[3 * x + 1] = (c >> 5 & 63) << 2; l[3 * x + 2] = c >> 11 << 3; } fwrite(l, 1, row, f); } fclose(f);
 }
 /* ---- pictures a second, once a second, on the lower screen */
+static bool fps_again = false;
 static void fps(void)
 {
-    static u64 t0 = 0, g0 = 0, b0 = 0; static u32 n0 = 0; static long f0 = 0; const u64 t = svcGetSystemTick(); if (t0 && t - t0 < (u64)(CPU_TICKS_PER_MSEC * 1000)) return; const u32 n = room_drawn; const long f = g_picture; const u64 g = game_busy, b = room_busy;
+    static u64 t0 = 0, g0 = 0, b0 = 0; static u32 n0 = 0; static long f0 = 0; const u64 t = svcGetSystemTick(); if (t0 && t - t0 < (u64)(CPU_TICKS_PER_MSEC * 1000)) return; const u32 n = room_drawn; const long f = g_picture; const u64 g = game_busy, b = room_busy; if (fps_again) { fps_again = false; t0 = 0; }
     if (t0) {
         const float s = ms(t - t0) / 1000, v = (n - n0) / s; const u32 k = std::max<u32>(1, n - n0); const int w = std::min(99, (int)(v + .5f)), speed = (int)((f - f0) / s / 59.83f * 100 + .5f); if (rate_sixty) sixty_s += s, sixty_n += n - n0, sixty_f += f - f0;
         static const u16 D[10] = {075557, 022222, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717}; const int c = v >= (rate_sixty ? 55 : 28.5f) ? 42 : v >= 25 ? 43 : 41;
@@ -206,6 +215,33 @@ static void fps(void)
 }
 static u32 keys(void) { LightLock_Lock(&padlock); hidScanInput(); const u32 k = hidKeysHeld(); LightLock_Unlock(&padlock); return k; }
 void* operator new(size_t n) { void* p = malloc(n ? n : 1); if (!p) no_memory(n, __builtin_return_address(0)); return p; } void* operator new[](size_t n) { void* p = malloc(n ? n : 1); if (!p) no_memory(n, __builtin_return_address(0)); return p; } void operator delete(void* p) noexcept { free(p); } void operator delete[](void* p) noexcept { free(p); } void operator delete(void* p, size_t) noexcept { free(p); } void operator delete[](void* p, size_t) noexcept { free(p); }
+/* ---- the HOME button and the end. While the home menu is there the graphics chip, the DSP and core 1 belong to it: first the game stands still between two pictures, then the drawing, then the sound; only then the system may switch.
+ * At the end every thread really ends before the memory goes: up to build 648c86d7 the sound thread went on while the library gave its memory back, and the DSP was never told to stop. That can take the whole console down when the app closes */
+static Thread game_th = NULL; static bool stopped = false; static u32 homes = 0; extern long card_wrote; bool card_stop(void);
+static bool hold_all(void)
+{
+    hold = true; for (int i = 0; i < 2500 && game_th && !g_done && !stopped && !parked; i++) svcSleepThread(4000000); if (!room_hold() && g_done < 2) { room_go_on(); hold = false; return false; } audio_hold(); return true;
+}
+static void go_on_all(void) { audio_go_on(); room_go_on(); hold = false; for (int i = 0; i < 100 && parked; i++) svcSleepThread(2000000); fps_again = true; }
+static bool loop(void)      /* instead of aptMainLoop */
+{
+    static u64 asked = 0; aptHandleSleep();
+    if (aptShouldJumpToHome())
+    {
+        const u64 now = svcGetSystemTick(); if (!asked) asked = now; const bool runs = game_th && !g_done && !stopped;      /* never in the middle of saving; but not for ever either */
+        if (runs && (card_works() || (long)g_picture - card_wrote < 60) && now - asked < (u64)(CPU_TICKS_PER_MSEC * 40000.0)) return !aptShouldClose();
+        if (hold_all()) { panel::save(); homes++; asked = 0; aptJumpToHomeMenu(); if (aptShouldClose()) return false;      /* back again */ gfxScreenSwapBuffers(SCREEN, false); go_on_all(); }
+    }
+    return !aptShouldClose();
+}
+extern "C" void __appExit(void); extern "C" void aptDspSleep(void); extern "C" void aptDspWakeup(void);      /* libctru, inside aptJumpToHomeMenu; here only for the emulator's test */
+[[noreturn]] static void leave(void)
+{
+    const bool wanted = aptShouldClose(); FILE* c = fopen(FOLDER "close.txt", "r+"); if (!c) c = fopen(FOLDER "close.txt", "w"); auto step = [&](const char* s, bool ok) { if (c) fprintf(c, "%-10s %-7s\n", s, ok ? "ended" : "HANGS"), fflush(c); return ok; };      /* every line at once: the last one says how far it came */
+    if (c) fprintf(c, "%s\n%-24s HOME %4lu\n", BUILD_ID, wanted ? "closed by the system" : "ended by the player", (unsigned long)homes); if (out) { fprintf(out, "Closed in picture %ld, HOME button %lu times\n", (long)g_picture, (unsigned long)homes); fclose(out); out = NULL; }
+    leaving = true; hold = true; bool ok = step("game", !game_th || R_SUCCEEDED(threadJoin(game_th, 5000000000ull))); panel::save(); ok &= step("card", card_stop()); ok &= step("reader", reader_stop()); ok &= step("sound", audio_stop()); ok &= step("drawing", room_stop()); if (c) fprintf(c, "%-18s\n", ok ? "all ended" : "NOT ALL ENDED"), fclose(c);
+    ptmuExit(); gfxExit(); if (ok) _exit(0); __appExit(); svcExitProcess();      /* if one hangs: its memory stays until the process is gone */
+}
 /* ---- the language. Asked on the lower screen at every start, if the card has the German files (without them: English); the last choice is taken after some seconds. In the emulator's tests kh2/language.txt decides alone */
 /* german.bin: the German files; english.bin: the English ones (gate8/german.py, gate8/english.py). Without either the game is the one on the disc: Japanese texts, English voices */
 static bool files_open(bool german)
@@ -222,7 +258,7 @@ static void language(void)
     {
         const int before = want; const u64 t0 = svcGetSystemTick(); int left = -1; printf("\x1b[2J\x1b[2;13HSprache  Language"); auto field = [](int y, int c, const char* a, const char* b) { for (int i = 0; i < 7; i++) printf("\x1b[%d;4H\x1b[%dm%34s\x1b[0m", y + i, c, ""); printf("\x1b[%d;6H\x1b[%d;37m%s\x1b[%d;6H%s\x1b[0m", y + 2, c, a, y + 4, b); };
         field(5, 42, "DEUTSCH", "Text und Stimmen deutsch"); field(15, 44, "ENGLISH", "English text and voices"); printf("\x1b[24;4HFeld antippen, oder A / B druecken\x1b[25;4HTap one, or press A / B"); want = -1; fflush(stdout); svcSleepThread(100000000); lower("low_language.bmp");
-        while (want < 0 && aptMainLoop())
+        while (want < 0 && loop())
         {
             hidScanInput(); const u32 k = hidKeysDown(); touchPosition p; hidTouchRead(&p); if (k & KEY_A) want = 1; else if (k & KEY_B) want = 0; else if (k & KEY_TOUCH) { const int row = p.py / 8 + 1; if (row >= 5 && row < 12) want = 1; else if (row >= 15 && row < 22) want = 0; }
             if (before >= 0) { const int s = 6 - (int)(ms(svcGetSystemTick() - t0) / 1000); if (s <= 0) want = before; else if (s != left) { left = s; printf("\x1b[27;4H%s in %d s ", before ? "Sonst Deutsch" : "Otherwise English", s); fflush(stdout); } } svcSleepThread(20000000);
@@ -237,10 +273,10 @@ int main(void)
     LightLock_Init(&lock); LightLock_Init(&padlock); gfxInitDefault(); consoleInit(SCREEN, NULL); mkdir("sdmc:/kh2", 0777); mkdir("sdmc:/kh2/save", 0777); card_folder = "sdmc:/kh2/save"; remove(FOLDER "result_old.txt"); rename(FOLDER "result.txt", FOLDER "result_old.txt"); out = fopen(FOLDER "result.txt", "w"); both("KINGDOM HEARTS II FINAL MIX\nbuild " BUILD_ID "\n");
     bool n3 = false; APT_CheckNew3DS(&n3); u8 model = 0xFF; cfguInit(); CFGU_GetSystemModel(&model); cfguExit(); float lp[2]; for (int i = 0; i < 2; i++) { osSetSpeedupEnable(i); svcSleepThread(30000000); lp[i] = 1e9f; for (int k = 0; k < 4; k++) { const u64 t = svcGetSystemTick(); u32 n = 600000; asm volatile("1: subs %0, %0, #1\n bne 1b" : "+r"(n) :: "cc"); lp[i] = std::min(lp[i], ms(svcGetSystemTick() - t)); } }
     s64 e = 0; emu = R_SUCCEEDED(svcGetSystemInfo(&e, 0x20000, 0)) && e; const float clock = lp[0] / lp[1]; both("New: %s model %d, fast clock x%.2f%s\n", n3 ? "yes" : "NO", model, clock, emu ? ", emulator" : ""); valid = n3 && !emu && clock > 2.8f; if (!valid && !emu) both("NOT VALID as a result: needs a New 2DS/3DS at full speed\n");
-    aptSetHomeAllowed(false); aptSetSleepAllowed(false); Thread th = NULL;
-    if (R_FAILED(romfsInit())) both("NOT VALID: no files in the app\n"); else if (!fixed(RAMAT - 0x8000, 0x2010000) || !fixed(CTXAT, 0x10000)) both("NOT VALID: no memory for the game's 32 MB\n");
+    aptSetSleepAllowed(false); Thread& th = game_th;
+    if (R_FAILED(romfsInit())) both("NOT VALID: no files in the app\n"); else if (audio_hello("romfs:/start.pcm"), !fixed(RAMAT - 0x8000, 0x2010000) || !fixed(CTXAT, 0x10000)) both("NOT VALID: no memory for the game's 32 MB\n");
     else if (!disc_open()) {} else {
-        language(); panel::english = gm_latin != 1; if (!panel::start()) both("no pictures for the lower screen\n"); if (!emu) panel::load(); else if (FILE* f = fopen(FOLDER "panel.txt", "r")) { long a, b, c; while (fscanf(f, "%ld %ld %ld", &a, &b, &c) == 3) panel::plan.push_back({a, b, c}); fclose(f); panel::load(); }
+        language(); if (aptShouldClose()) leave(); panel::english = gm_latin != 1; if (!panel::start()) both("no pictures for the lower screen\n"); if (!emu) panel::load(); else if (FILE* f = fopen(FOLDER "panel.txt", "r")) { long a, b, c; while (fscanf(f, "%ld %ld %ld", &a, &b, &c) == 3) panel::plan.push_back({a, b, c}); fclose(f); panel::load(); }
         memset((void*)RAMAT, 0, 0x2000000); ticks = (u16*)calloc(TICKS, 2); copying = (u16*)calloc(TICKS, 2); ios = (u8*)calloc(TICKS, 1); inputs.reserve(65536);
         if (emu) { if (FILE* f = fopen(FOLDER "test.bin", "rb")) { Rec r; while (fread(&r, sizeof(r), 1, f) == 1) test.push_back(r); fclose(f); printf("a recorded walk steers: %u inputs\n", (unsigned)test.size()); } if (FILE* f = fopen(FOLDER "test_end.txt", "r")) { if (fscanf(f, "%ld", &test_end) != 1) test_end = 0; fclose(f); } if (FILE* f = fopen(FOLDER "sixty.txt", "r")) { if (fscanf(f, "%ld", &test_sixty) != 1) test_sixty = 0; fclose(f); } }
         both("\nLoading...\n");
@@ -250,13 +286,16 @@ int main(void)
         th = threadCreate(game_main, NULL, 512 << 10, 0x31, 0, false); if (!th) both("NOT VALID: no thread\n");
     }
     const u64 t0 = svcGetSystemTick(); u64 said = 0, moved = t0; long seen = -1; bool told = false, started = false; u32 shown_window = 0; const bool shell = R_SUCCEEDED(ptmuInit());
-    while (aptMainLoop()) {
+    while (loop()) {
+        static u32 homes_before = 0; if (homes != homes_before) { homes_before = homes; moved = svcGetSystemTick(); } stopped = told;
+        if (emu) { static long at = -1; static bool leave_ = false; static std::vector<long> ats; auto next = [] { at = 0; if (!ats.empty()) { at = ats[0]; ats.erase(ats.begin()); } }; if (at < 0) { if (FILE* f = fopen(FOLDER "pause.txt", "r")) { long v; while (fscanf(f, "%ld", &v) == 1) ats.push_back(v); fclose(f); } next(); if (FILE* f = fopen(FOLDER "leave.txt", "r")) { leave_ = true; fclose(f); } } if (at && g_picture >= at && !g_done) { next(); const long p0 = g_picture; const u32 d0 = room_drawn, a0 = audio_parts; const u64 t = svcGetSystemTick(); const bool ok = hold_all(); const float took_ = ms(svcGetSystemTick() - t); const long p1 = g_picture; const u32 d1 = room_drawn, a1 = audio_parts; if (ok) { GSPGPU_SaveVramSysArea(); aptDspSleep(); GSPGPU_ReleaseRight(); } svcSleepThread(1500000000ll); if (ok) { GSPGPU_AcquireRight(0); GSPGPU_RestoreVramSysArea(); aptDspWakeup(); gfxScreenSwapBuffers(SCREEN, false); } both("pause: %s after %.0f ms, pictures %ld %ld %ld, drawn %lu %lu, sound %lu %lu\n", ok ? "all still" : "NOT STILL", took_, p0, p1, (long)g_picture, (unsigned long)d1, (unsigned long)room_drawn, (unsigned long)a1, (unsigned long)audio_parts); (void)d0; (void)a0; go_on_all(); } if (leave_ && g_done >= 3) break; }      /* emulator: pause.txt = all of it as for the HOME button in these pictures, leave.txt = close the app at the end */
         if (shell) { u8 open = 1; if (R_SUCCEEDED(PTMU_GetShellState(&open)) && audio_pause == (open != 0)) audio_pause = lid = !open; } const u64 now = svcGetSystemTick(); static u64 card_from = 0; if (!card_works()) card_from = now; if (lid || now - card_from < (u64)(CPU_TICKS_PER_MSEC * 300000.0) && card_from != now) moved = now; if (g_picture != seen) { seen = g_picture; moved = now; if (told) { told = false; both("It goes on, in picture %ld.\n", seen); if (live && panel::ready) panel::on = true; } }      /* only slow, not stopped: a slow card made the old app say STOPPED while saving, and START ended it (2DS, build 9870255c) */
         if (g_done >= 3) { if (keys() & KEY_START) break; }
         else if (told) { if (keys() & KEY_START) { end_picture = seen; save_walk(); break; } }
         if (!th && !g_done) { g_done = 3; printf("Press START to exit\n"); }
         if (th && !g_done && !told && room_chip() && now - moved > (u64)(CPU_TICKS_PER_MSEC * 8000.0)) { told = true; panel::off(); both("\nSTOPPED: the graphics chip hangs,\nin picture %ld.\nTake a photo, then hold POWER.\n", seen); }
         if (th && !g_done && !live && now - said > (u64)(CPU_TICKS_PER_MSEC * 1000)) { said = now; LightLock_Lock(&lock); printf("."); fflush(stdout); LightLock_Unlock(&lock); }
+        { static bool said_it = false; if (live && !said_it) { said_it = true; if (const int h = audio_hello_state(); h >= 0) both("start sound: %s\n", h ? "played" : "still playing"); } }
         if (live && !started && panel::ready) { started = true; panel::on = true; fps(); panel::tick(lower); lower("low_start.bmp"); }
         if (live && !started) { started = true; LightLock_Lock(&lock); printf("\x1b[2J\x1b[H\n KINGDOM HEARTS II FINAL MIX\n\n Circle pad   walk, run\n C-stick      camera\n B            jump\n A            go on in messages\n X Y L R ZL ZR and the cross are\n              the ones of the PS2\n START        pause, help\n SELECT       first person view\n\n To end: hold START and SELECT\n together for a second.\n\n"); fflush(stdout); LightLock_Unlock(&lock); lower("low_start.bmp"); }
         if (live && !g_done && (window != 0) != (shown_window != 0)) { shown_window = window; lower(shown_window ? "low_window.bmp" : "low_after.bmp"); }
@@ -266,5 +305,5 @@ int main(void)
         if (started && !g_done && !told) fps(); if (emu && test_sixty && seen > test_sixty + 900 && !g_done) { static bool once = false; if (!once) lower("low_sixty.bmp"); once = true; }
         if (panel::on && !g_done && !told) panel::tick(lower); svcSleepThread(panel::on ? 30000000 : 100000000);
     }
-    card_rest(); if (out) fclose(out); gfxExit(); _exit(0);
+    leave();
 }

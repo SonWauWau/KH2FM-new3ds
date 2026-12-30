@@ -8,10 +8,16 @@ The [guide on the front page](https://github.com/SonWauWau/KH2FM-new3ds#make-you
 
 This is an early version. Not tested yet: a PC that has no Linux (WSL) so far. Please report problems under Issues, but never attach the game, the patches or the result.
 
+**New in 0.3**
+
+- The HOME button works: the game pauses, and you can go back to it or close it from the HOME menu. If the game is saving, it finishes that first.
+- Closing the game should no longer crash the console. Parts of the game were still running when its memory was already gone; crash reports from a real New 2DS XL showed it.
+- Both were tested on the PC only, not yet on a real console. If something still goes wrong, please open an issue and attach `kh2/close.txt` from the SD card.
+- Already built the app? Build it again with this version, copy the result to the SD card and install the new `cias/kh2game.cia`. Save in the game first. Your save in `kh2/save` stays.
+
 **New in 0.2.1**
 
 - Fixed a crash in Port Royal: the game stopped in three fights, one of them the second fight against the Grim Reaper. Checked in the PC version of the port, not yet on a real 3DS.
-- Already built the app with 0.1 or 0.2? Build it again with this version, copy the result to the SD card and install the new `cias/kh2game.cia`. Your save in `kh2/save` stays.
 
 **New in 0.2**
 

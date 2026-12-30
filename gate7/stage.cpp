@@ -238,6 +238,8 @@ static void hook(int c, u32 chcr, u32 madr, u32 qwc, u32 tadr)      /* the game'
     room_copying += svcGetSystemTick() - t - (room_waited - w);
 }
 Took* took = NULL; u32 took_n = 0, room_game = 0, room_blocked = 0; volatile u32 room_drawn = 0; u64 w60[6]; u32 n60 = 0; static u64 w60_t; static void w60_part(int k) { const u64 t = svcGetSystemTick(); if (rate_sixty && w60_t) w60[k] += t - w60_t; w60_t = t; } u64 room_busy = 0; u32 room_refresh(void) { return refresh(); }
+/* HOME button and the end: between two pictures the thread stands still, so that nobody draws while the chip belongs to the home menu */
+static volatile bool r_hold = false, r_leave = false, r_idle = false; static Thread r_th = NULL;
 static void room_main(void*)
 {
     C3D_Init(6 << 20); progs(); const bool targets = layer_start() && shades_start(); 
@@ -251,7 +253,7 @@ static void room_main(void*)
         Side& s = side[i]; Shown r = {}; int mains = 0; w60_part(5);
         for (;;)      /* the game's lists, as they come, until the picture is complete */
         {
-            if (evict_want) { evict(before); continue; } if (!s.listed) { if (s.closed && !s.listed) break; LightEvent_Wait(&e_work); continue; }
+            if (evict_want) { evict(before); continue; } if (r_hold) { r_idle = true; if (r_leave) return; LightEvent_WaitTimeout(&e_work, 5000000); continue; } if (!s.listed) { if (s.closed && !s.listed) break; LightEvent_Wait(&e_work); continue; }
             w60_part(mains ? 2 : 0); const u64 t = svcGetSystemTick(); if (mains == flat::SCENES) { for (int k = 0; k + 1 < flat::SCENES; k++) std::swap(pics[k], pics[k + 1]), memcpy(scene_regs[k], scene_regs[k + 1], sizeof(scene_regs[0])), memcpy(scene_first[k], scene_first[k + 1], sizeof(scene_first[0])), std::swap(odd[k], odd[k + 1]), figure[k] = figure[k + 1], menu[k] = menu[k + 1], odd_first[k] = odd_first[k + 1]; mains--; }
             Picture& pic = pics[mains]; for (auto& a : s.arrived) take(a, before); s.arrived.clear(); for (auto& o : s.given.s) tr->set(o.r, o.v); memcpy(scene_first[mains], tr->regs(), sizeof(scene_first[0])); tr->target = flat::scene_target(s.from, tr->regs()[0x4C]); figure[mains] = tr->target == 0x140; menu[mains] = s.from == flat::FIGURE && !figure[mains]; tr->run_list(Chain(gfx_mem, s.chcr, s.madr, s.qwc, s.tadr), pic); flat::strange(Chain(gfx_mem, s.chcr, s.madr, s.qwc, s.tadr), pic.unknown_at, odd[mains]); odd_first[mains] = pic.first_unknown; memcpy(scene_regs[mains++], tr->regs(), sizeof(scene_regs[0])); r.list += ms(svcGetSystemTick() - t); for (auto* v : {&pic.calls, &pic.bodies}) for (auto& c : *v) kept[c.m->id]->used = before; if (!tr->wanted.empty()) { LightLock_Lock(&wish_lock); for (auto* m : tr->wanted) wishes.push_back(m->id); LightLock_Unlock(&wish_lock); tr->wanted.clear(); } r.bad += pic.unknown + pic.missing_bones; s.listed = false; LightEvent_Signal(&e_back); w60_part(1);
         }
@@ -276,7 +278,10 @@ static void room_main(void*)
     }
 }
 void room_locks(void) { LightLock_Init(&mem_lock); LightLock_Init(&fetch_lock); } void room_movie(const u8* p) { movie_picture(p); }
-bool room_start(bool emulator, bool numbers_) { emu_like = emulator; numbers = numbers_; LightLock_Init(&wish_lock); LightEvent_Init(&e_evicted, RESET_ONESHOT); LightEvent_Init(&e_work, RESET_ONESHOT); LightEvent_Init(&e_back, RESET_ONESHOT); LightLock_Init(&pool_lock); return threadCreate(room_main, NULL, 256 << 10, 0x28, 2, true) != NULL; }
+bool room_start(bool emulator, bool numbers_) { emu_like = emulator; numbers = numbers_; LightLock_Init(&wish_lock); LightEvent_Init(&e_evicted, RESET_ONESHOT); LightEvent_Init(&e_work, RESET_ONESHOT); LightEvent_Init(&e_back, RESET_ONESHOT); LightLock_Init(&pool_lock); return (r_th = threadCreate(room_main, NULL, 256 << 10, 0x28, 2, false)) != NULL; }
+bool room_hold(void) { if (!r_th || room_state != 1) return true; r_idle = false; r_hold = true; LightEvent_Signal(&e_work); for (int i = 0; i < 1500 && !r_idle; i++) svcSleepThread(2000000); return r_idle; }
+void room_go_on(void) { r_hold = false; if (r_th) LightEvent_Signal(&e_work); }
+bool room_stop(void) { if (!r_th) return true; r_leave = true; if (!room_hold() || R_FAILED(threadJoin(r_th, 3000000000ull))) return false; threadFree(r_th); r_th = NULL; C3D_Fini(); return true; }
 void room_end(void) { for (int i = 0; i < 30 && (side[0].closed || side[1].closed || side[cur].listed); i++) svcSleepThread(100000000); svcSleepThread(100000000); }      /* the last list is read */
 void room_report(char* to, u32 size)
 {

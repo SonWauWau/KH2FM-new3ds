@@ -15,7 +15,7 @@ using System.Threading;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("KH2FM Builder")]
 [assembly: AssemblyDescription("Builds the New 3DS app from your own disc. Fan project")]
-[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 class Builder : Form
 {
@@ -38,7 +38,7 @@ class Builder : Form
     }
     Builder()
     {
-        SuspendLayout(); AutoScaleDimensions = new SizeF(96F, 96F); AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 9.5F); Text = "KH2FM Builder 0.2.1"; ClientSize = new Size(760, 640); MinimumSize = new Size(700, 600); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.White;
+        SuspendLayout(); AutoScaleDimensions = new SizeF(96F, 96F); AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 9.5F); Text = "KH2FM Builder 0.3"; ClientSize = new Size(760, 640); MinimumSize = new Size(700, 600); StartPosition = FormStartPosition.CenterScreen; BackColor = Color.White;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         var head = new Panel { Bounds = new Rectangle(0, 0, 760, 74), BackColor = Color.FromArgb(24, 32, 78), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         head.Controls.Add(new Label { Text = "Kingdom Hearts II Final Mix for New 3DS", Font = new Font("Segoe UI Semibold", 15F), ForeColor = Color.White, AutoSize = true, Location = new Point(18, 10) });
