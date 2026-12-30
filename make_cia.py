@@ -3,7 +3,7 @@
 It can be stopped and started again at any time: finished steps are not done twice. All work happens in ~/kh2fm-build (KH2_WORK=folder: somewhere else).
 KH2_CACHE=folder: downloads are looked for there first. KH2_ONLY=check: only looks at your files.
 The Windows program (builder/) writes files.txt beside this file: game=, english=, german=, output= with Windows paths. Then these are taken instead of the folders input and output, and the work stops when the program is closed"""
-import os, sys, json, shlex, signal, threading, time, shutil, struct, hashlib, subprocess, tarfile, zipfile, urllib.request, collections
+import os, sys, glob, json, shlex, signal, threading, time, shutil, struct, hashlib, subprocess, tarfile, zipfile, urllib.request, collections
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); INPUT = HERE + '/input'; OUT = os.environ.get('KH2_OUTPUT') or HERE + '/output'
 W = os.path.abspath(os.path.expanduser(os.environ.get('KH2_WORK') or '~/kh2fm-build')); HOME = W + '/home'; R = HOME + '/kh2-3ds'; DL = W + '/downloads'; DONE = W + '/done'; LOGS = HERE + '/logs'
@@ -191,7 +191,9 @@ def step_translate():
         'for s in gumibattle gumimenu movie shop title; do cp build/ovl/$s/f.csv build/map1/f_$s.csv; done', 'bash tools/regenerate.sh', 'python3 tools/make_arm_build.py')
 def step_lean(): run('lean', 'python3 tools/lean_sum.py', 'python3 tools/lean_all.py')
 def step_sound(): run('sound', 'mkdir -p build/snd', 'python3 gate7/sndgen.py', 'python3 gate6/vugen.py build/vuprog build/vu_programs.h', 'mkdir -p build/gate4fast && FAST=1 ONLYFILES=1 python3 gate4/build.py')
-def step_app(): run('app', 'mkdir -p build/game/romfs', 'bash gate7/build.sh')
+def step_app():
+    for o in glob.glob(R + '/build/gate5/*.o'): os.remove(o)      # our own parts: always all of them, it takes seconds. A Builder before this one may have left old ones
+    run('app', 'mkdir -p build/game/romfs', 'bash gate7/build.sh')
 def step_models():
     k = code('gate3', 'gate6'); c = R + '/build/conv/code.txt'      # another version of the converter: all of them again
     if os.path.exists(R + '/build/conv') and not (os.path.exists(c) and open(c).read() == k): shutil.rmtree(R + '/build/conv')
@@ -220,6 +222,10 @@ def step_card():
 def link(to, at):
     if os.path.lexists(at): os.remove(at)
     if to: os.symlink(to, at)
+def bring(a, b):
+    """copies one of our files only if it is another one, and then with the time of now. ninja compares times: everything out of the Windows program is dated 2026-01-01, a changed file would look old, and the app would silently keep the old code"""
+    if not (os.path.exists(b) and open(a, 'rb').read() == open(b, 'rb').read()): shutil.copyfile(a, b)
+    shutil.copymode(a, b); return b
 def code(*dirs):
     h = hashlib.sha256()
     for d in dirs:
@@ -246,7 +252,7 @@ def main():
         if (f := shutil.disk_usage(d).free/2**30) < need: raise Stop(f'Not enough room: {need} GB are needed on {"drive C:" if d == "/mnt/c" else show(d)}, {f:.0f} GB are free')
     if RAM < 3.5: say(f'   ! Only {RAM:.1f} GB of memory for this. It may be too little: close other programs. A PC with 8 GB or more is better.')
     os.makedirs(DONE, exist_ok=True); os.makedirs(R, exist_ok=True); shutil.rmtree(LOGS, ignore_errors=True); os.makedirs(LOGS)
-    for d in CODE: shutil.copytree(f'{HERE}/{d}', f'{R}/{d}', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+    for d in CODE: shutil.copytree(f'{HERE}/{d}', f'{R}/{d}', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'), copy_function=bring)
     link(disc, R + '/disc.iso'); os.makedirs(R + '/build/german', exist_ok=True); copy = german and os.path.isfile(german); link(german if copy else None, R + '/build/german/de.iso'); link(R + '/build/german/patch' if copy else german, R + '/german_patch'); copy or shutil.rmtree(R + '/build/german/patch', ignore_errors=True); os.makedirs(R + '/build/english', exist_ok=True); link(english, R + '/build/english/en.iso')
     os.makedirs(W + '/bin', exist_ok=True); ninja = shutil.which('ninja'); open(W + '/bin/ninja', 'w').write(f'#!/bin/sh\nexec {ninja} -j {JOBS} "$@"\n'); os.chmod(W + '/bin/ninja', 0o755)
     size = lambda f: f'{os.path.basename(f)} {os.path.getsize(f)}' if f else 'none'

@@ -812,3 +812,55 @@ Caution: the runs are put together, and the bot and the rules changed a little b
 - "Bones missing" in thousands of pictures: 0 corners hang on them, they belong to parts the game hides.
 - Characters looked for in all of memory find leftovers. The game's own list starts at 0x1D48DA0, next at +0x8B4.
 
+## 60 pictures a second, music, 800 (2026-12-30, app 491f1fe4, emulator only)
+
+| Check | Result |
+|---|---|
+| 30 mode against b41de4c8 (heavy, 7,200 pictures, 4:3) | memory 0 bytes different, 6 of 6 photos the same, 0 pictures between |
+| 60 mode against b41de4c8 (same scene) | memory 0 bytes different, 6 of 6 photos the same, 1,418 between, 0 late |
+| Picture between against both neighbours (thorn, 5 places) | in the moving places about two thirds of the whole distance to each side: a true middle |
+| Step after a picture between, as shown, against drawn anew | 17 of 17 the same (heavy, panel, thorn, form1, ca, fd) |
+| Pictures between: shown / no time | heavy 1019/281, panel 744/164, thorn 1812/77, form1 1784/80, ca 1632/165, fd 1188/465 |
+| 800 lines, 30 a second (panel) | 2,412 of 3,147 steps at 800, 653 at 640; nothing against the chip's rules |
+| 800 with 60 on | 0 pictures between (864 times no time) |
+| 480 with 60 on | 415 between, 446 no time |
+| HOME, 8 presses (d4f1b203) | still within 75 to 108 ms, 5,488 steps both times |
+| Echo filter, short form against the first | the same but where the sum is over 16 bits; without that limit 0 different (thorn, 9,000 pictures) |
+| Sound, core 1, emulator, one second in the fight | b41de4c8 822 ms, first form 926, now 903 |
+
+- `steps.bin`, 4th number = draws + 65536 x missing pieces, not a time. New against old: 0 missing, fewer draws (shadows once for two pictures, the picture to the screen is no draw any more).
+- `gfxGetFramebuffer` gives the buffer that is NOT on the screen. Normal photos are drawn four times, so it never mattered; a picture between is drawn once.
+- In the emulator `options.txt` is only read when `panel.txt` is there. `build/x_app.sh` writes one when OPTIONS is given.
+
+## 30 a second with 800 points (2026-12-30, app 7bf0bebd, emulator only)
+
+| Check | Result |
+|---|---|
+| Normal size, 4:3, against b41de4c8 (heavy, 7,200 pictures) | memory 0 bytes different, 6 of 6 photos the same |
+| 800 wide: steps at 800 | heavy 3,723 of 4,377; panel 3,214 of 3,647; thorn 3,097 of 3,656 |
+| On time | heavy 97.8 %, panel 96.0 %, thorn 99.1 % (normal size, heavy: 98.4 %) |
+| Sound on core 1 only / on both (panel) | 58 / 61 late steps, 0 gaps in both |
+| First column of points in a black picture at 800 | before the fix 43 of 255, now 0 |
+| Real chip times (2DS, 96327287) | on marks 1.9 to 2.1 ms apart: 97, 100, 99, 99 % in four stretches of 6,000 steps, 53 to 92 % in the others (even spread: 42 %). Cause not known |
+
+## Sharp menus over an 800 picture (2026-12-30, app 72893383, emulator only)
+
+| Check | Result |
+|---|---|
+| Normal size, 4:3, against b41de4c8 (heavy, 7,200 pictures) | memory 0 bytes different, 6 of 6 photos the same |
+| Steps at 800, own choice of size | heavy 3,471 of 4,377; panel 3,132 of 3,647; thorn 2,853 of 3,656 (7bf0bebd: 3,723; 3,214; 3,097. Fewer because it climbs up more slowly) |
+| On time | heavy 98.6 %, panel 96.0 %, thorn 99.1 %, over 92.3 % (over: 92.2 % at forced 480 and 800 too) |
+| Menus over a scene of 480 against real 800, points that changed | thorn off by 13.1 to 15.4 before, 0.0 to 1.2 now; panel 11.8 and 12.0 before, 0.1 and 0.0 now |
+| Memory halves | scene, second, kept, figure, shadows A; screen, wide, depth, copy B; 283 KB free |
+| HOME, 8 presses (d43ea9ba) | still within 68 to 106 ms, 5,488 steps both times |
+
+## Less work for the chip (2026-12-30, app 71fc626a, emulator only)
+
+| Check | Result |
+|---|---|
+| Against 72893383, heavy, panel, thorn, over, each at 800 and 480 | 38 of 38 photos the same, steps.bin the same; memory 0 bytes different, thorn 2 (address 0x390ea8: a pointer to the app's own `__malloc_recursive_mutex`, differs from build to build) |
+| Normal size, 4:3, against b41de4c8 (heavy) | memory 0 bytes different, 6 of 6 photos the same |
+| Steps at 800, own choice of size | heavy 3,613 of 4,377; panel 3,274 of 3,647; thorn 3,041 of 3,656 |
+| On time | heavy 98.6 %, panel 96.0 %, thorn 99.1 % |
+| HOME, 8 presses | still within 73 to 111 ms, 5,488 steps both times |
+| Windows and effects, covered area in whole pictures (`build/x_fill.py`) | about 1 to 2.5 a picture, at most 0.06 of it cannot be seen: nothing to gain by leaving pieces out |

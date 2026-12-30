@@ -4,6 +4,7 @@
 #include "r3.h"
 #include <stdlib.h>
 #include <algorithm>
+#include "gauss.h"
 enum { SPU_RATE = 48000, SPU_CYCLES = 6144 };      /* cycles of the PS2's main processor for one sample */
 #ifdef __3DS__
 extern "C" u64 svcGetSystemTick(void); extern u64 spu_t[4]; extern u32 spu_k[2]; static inline u64 spu_clock(void) { return svcGetSystemTick(); }      /* ticks: voices, echo and mixing, orders; blocks, voices */
@@ -14,8 +15,8 @@ struct Order { u32 time; u8 kind; u8 core; u16 entry; u32 value; u8* data; };   
 struct Spu
 {
     struct Voice { u32 at = 0, start = 0, loop = 0, pos = 0, next = 0; s32 h1 = 0, h2 = 0; s16 buf[31] = {}; u8 phase = 0, flags = 0; bool own_loop = false, fresh = false, on_lr = false; s32 env = 0, count = 0, volL = 0, volR = 0; u16 reg[8] = {}, pitch = 0; };      /* phase: 0 off 1 attack 2 decay 3 sustain 4 release */
-    struct Echo { int mode = 0; u32 size = 0, at = 0; s16* mem = nullptr; s32 r[32]; s16 volL = 0, volR = 0; s32 inL = 0, inR = 0, outL = 0, outR = 0; u32 calm = 0; bool on = false; };
-    struct Core { u16 reg[32] = {}; u32 vmixl = 0, vmixr = 0, vmixel = 0, vmixer = 0, noise = 0, pmon = 0; } core[2]; Voice v[48]; Echo echo[2]; u8* ram = nullptr; u8* flag = nullptr; const bool sound; const u16 (*table)[34] = nullptr; u32 noise_seed = 1, noise_count = 0, noise_clock = 0; u32 time = 0; bool odd = false;
+    struct Echo { int mode = 0; u32 size = 0, at = 0; s16* mem = nullptr; s32 r[32]; s16 volL = 0, volR = 0; s32 inL = 0, inR = 0, outL = 0, outR = 0; u32 calm = 0; bool on = false; s16 past[4][19] = {}, back[2][19] = {}; u32 quiet = 1 << 20; };
+    struct Core { u16 reg[32] = {}; u32 vmixl = 0, vmixr = 0, vmixel = 0, vmixer = 0, noise = 0, pmon = 0; } core[2]; Voice v[48]; Echo echo[2]; u8* ram = nullptr; u8* flag = nullptr; const bool sound; const u16 (*table)[34] = nullptr; u32 noise_seed = 1, noise_count = 0, noise_clock = 0; u32 time = 0; enum { odd = 0 };      /* the echo works on every second sample, the odd ones; n is always even */
     s16* stream = nullptr; u32 stream_n = 0, stream_at = 0; s16* stream2 = nullptr; u32 stream2_n = 0; u32 active = 0; bool wide = false; s32 end[512];      /* end: the finished sound; wide: not cut off at 16 bits (the loudspeaker's side turns it down instead, stretch.h) */
     Spu(bool s) : sound(s) {}
     #ifdef __3DS__
@@ -97,16 +98,45 @@ struct Spu
     /* the chip without sound is asked rarely but told something all the time: a voice goes on only when somebody looks at it or changes it (n and then m samples are the same as n + m) */
     u32 upto[48] = {}; void look(int i) { if (sound) return; const u32 n = time - upto[i]; upto[i] = time; if (n) onward(v[i], n); } void look_all(void) { if (!sound) for (int i = 0; i < 48; i++) look(i); }
     void silent(u32 n) { if (sound) for (Voice& o : v) onward(o, n); time += n; if (!sound && time - upto[0] > 48000) look_all(); }
-    static const s16* curve() { static s16 g[256][4]; static bool made = false; if (!made) { for (int i = 0; i < 256; i++) { double w[4], s = 0; for (int k = 0; k < 4; k++) { const double x = (k - 1) - i / 256.0; w[k] = __builtin_exp(-x * x * 1.35) ; s += w[k]; } for (int k = 0; k < 4; k++) g[i][k] = (s16)(w[k] / s * 32767); } made = true; } return &g[0][0]; }
+    /* the chip's own curve, sorted for four(): the oldest sample first */
+    static const s16* curve() { static s16 g[256][4]; static bool made = false; if (!made) { for (int i = 0; i < 256; i++) g[i][0] = GAUSS[255 - i], g[i][1] = GAUSS[511 - i], g[i][2] = GAUSS[256 + i], g[i][3] = GAUSS[i]; made = true; } return &g[0][0]; }
+    /* ---- the echo works at half the rate. On the way in and out the chip smooths with 39 numbers (psx-spx, "Reverb Buffer Resampling"); every second one is 0 and the middle one is a half. Without it high tones come back as wrong, metallic ones */
+    static s32 smooth(const s16* q)      /* the 20 that are not 0, over samples that lie side by side; 32768 = 1, together a half */
+    {
+        static const s16 H[20] __attribute__((aligned(4))) = {-1, 2, -10, 35, -103, 266, -616, 1332, -2960, 10246, 10246, -2960, 1332, -616, 266, -103, 35, -10, 2, -1}; s32 s = 0;
+#ifdef __3DS__
+        for (int i = 0; i < 20; i += 4) { u32 x, y, u, v; memcpy(&x, q + i, 4); memcpy(&y, H + i, 4); memcpy(&u, q + i + 2, 4); memcpy(&v, H + i + 2, 4); asm("smlad %0, %1, %2, %3" : "=r"(s) : "r"(x), "r"(y), "r"(s)); asm("smlad %0, %1, %2, %3" : "=r"(s) : "r"(u), "r"(v), "r"(s)); }
+#else
+        for (int i = 0; i < 20; i++) s += q[i] * H[i];
+#endif
+        return s;
+    }
     /* how many samples the envelope stays as it is, in steps of 8 */
     u32 steady(const Voice& o) const { bool exp, down; int shift, step; rate(o, exp, down, shift, step); if (shift == 31 && (o.phase == 3 || o.phase == 4)) return 1 << 20; s32 cycles = 1 << std::max(0, shift - 11); if (exp && !down && o.env > 0x6000) cycles *= 4; const s32 left = cycles - o.count; return left > 8 ? (left - 1) & ~7 : 0; }
+    /* a voice whose pitch the voice before it moves (by: its loudness, sample by sample), and one that moves the next (for_next). Rare: sample by sample */
+    s16 voice_out[256] = {};
+    void special(Voice& o, const s16* by, s16* for_next, bool ns, s32* d, s32 l0, s32 r0, s32* f, s32 l1, s32 r1, int ways, u32 n)
+    {
+        const s16* const G = curve(); u32 p = o.pos;
+        for (u32 s = 0; s < n; s++) {
+            if (!o.phase) { if (for_next) memset(for_next + s, 0, (n - s) * 2); p = 0; break; }
+            if (!(s & 7)) envelope(o, std::min<u32>(8, n - s));
+            s32 x; if (ns) { x = (s16)noise_seed; noise_seed = noise_seed << 1 | ((noise_seed >> 15 ^ noise_seed >> 12 ^ noise_seed >> 11 ^ noise_seed >> 10) & 1); } else x = four(o.buf + (p >> 12), G + (p >> 4 & 255) * 4); x = (x * o.env) >> 15;
+            u32 step = o.pitch; if (by) { step = (u32)(((s32)o.pitch * (by[s] + 0x8000)) >> 15) & 0xFFFF; if (step > 0x3FFF) step = 0x4000; }
+            if (for_next) for_next[s] = x;
+            if (ways > 0) d[2 * s] += (x * l0) >> 15, d[2 * s + 1] += (x * r0) >> 15; if (ways > 1) f[2 * s] += (x * l1) >> 15, f[2 * s + 1] += (x * r1) >> 15;
+            p += step; while (p >= 28 << 12 && o.phase) { p -= 28 << 12; next_block(o); }
+        }
+        o.pos = o.phase ? p : 0;
+    }
     void render(s16* out, u32 n)      /* n: at most 256, even */
     {
         static s32 bus[2][3][512]; bool used[2][3] = {}; const s16* const G = curve(); active = 0; const u64 t0 = spu_clock();      /* for each half of the chip: straight out only, both, into the echo only */
         auto want = [&](int c, int b) { if (!used[c][b]) used[c][b] = true, memset(bus[c][b], 0, n * 8); return bus[c][b]; };
         for (int i = 0; i < 48; i++) {
-            Voice& o = v[i]; if (!o.phase) continue; active++; const int c = i / 24, b = i % 24; const Core& k = core[c]; const u32 way = (k.vmixl >> b & 1) | (k.vmixr >> b & 1) << 1 | (k.vmixel >> b & 1) << 2 | (k.vmixer >> b & 1) << 3; const bool ns = k.noise >> b & 1; u32 p = o.pos; const u32 pitch = o.pitch;
+            Voice& o = v[i]; if (!o.phase) { if (core[i / 24].pmon >> (i % 24) >> 1 & 1) memset(voice_out, 0, sizeof(voice_out)); continue; } active++; const int c = i / 24, b = i % 24; const Core& k = core[c]; const u32 way = (k.vmixl >> b & 1) | (k.vmixr >> b & 1) << 1 | (k.vmixel >> b & 1) << 2 | (k.vmixer >> b & 1) << 3; const bool ns = k.noise >> b & 1; u32 p = o.pos; const u32 pitch = o.pitch;
             struct Way { s32* to; s32 l, r; } w[2]; int ways = 0; const u32 dry = way & 3, wet = way >> 2; const s32 vl = o.volL, vr = o.volR; auto add = [&](int which, u32 m) { const s32 l = m & 1 ? vl : 0, r = m & 2 ? vr : 0; if (l | r) w[ways++] = {want(c, which), l, r}; }; if (dry == wet) add(1, dry); else { add(0, dry); add(2, wet); }
+            const bool moved = b && k.pmon >> b & 1, moves = b < 23 && k.pmon >> (b + 1) & 1; if (moved || moves) { special(o, moved ? voice_out : nullptr, moves ? voice_out : nullptr, ns, w[0].to, ways > 0 ? w[0].l : 0, ways > 0 ? w[0].r : 0, w[1].to, ways > 1 ? w[1].l : 0, ways > 1 ? w[1].r : 0, ways, n); continue; }
             for (u32 s = 0; s < n && o.phase;) {
                 const u32 rest = n - s, calm = rest > 8 ? steady(o) : 0; u32 part = calm > 8 ? std::min(rest, calm) : std::min<u32>(rest, 8); envelope(o, part); const s32 env = o.env;      /* the envelope in steps of 8 samples */
                 while (part) {
@@ -127,7 +157,15 @@ struct Spu
         /* one half of the chip: its voices and what comes in (x: the stream, or the first half) -> its echo -> to[] */
         auto half = [&](int c, const s32* x, u32 m, u32 dl, u32 dr, u32 wl, u32 wr, u32 xl, u32 xr, u32 ql, u32 qr, s32 el, s32 er, s32 gl, s32 gr, s32* to) {
             const s32 *A = used[c][0] ? bus[c][0] : none, *B = used[c][1] ? bus[c][1] : none, *C = used[c][2] ? bus[c][2] : none; const s32 DL = m & dl ? -1 : 0, DR = m & dr ? -1 : 0, WL = m & wl ? -1 : 0, WR = m & wr ? -1 : 0, XL = x && m & xl ? -1 : 0, XR = x && m & xr ? -1 : 0, QL = x && m & ql ? -1 : 0, QR = x && m & qr ? -1 : 0; if (!x) x = none; Echo& e = echo[c]; const bool ec = e.mode && e.mem;
-            if (ec) { const u32 f = odd ? 0 : 1; u32 k = 0; const s32 on = e.on ? -1 : 0; for (u32 s = f; s < n; s += 2, k += 2) { in[k] = (((B[2 * s] + C[2 * s]) & WL) + (x[2 * s] & QL)) & on; in[k + 1] = (((B[2 * s + 1] + C[2 * s + 1]) & WR) + (x[2 * s + 1] & QR)) & on; } s32 lastL = e.outL, lastR = e.outR; echo_run(e, in, eo[c], k / 2); const s32* o = eo[c]; for (u32 s = 0; s < n; s++) { if ((s & 1) == f) lastL = *o++, lastR = *o++; to[2 * s] = last(((A[2 * s] + B[2 * s]) & DL) + (x[2 * s] & XL) + mu(lastL, el), gl); to[2 * s + 1] = last(((A[2 * s + 1] + B[2 * s + 1]) & DR) + (x[2 * s + 1] & XR) + mu(lastR, er), gr); } }
+            if (ec) {
+                /* in: the samples and those before, every second one in one row and the ones between in another; out: the echo's answers lie between zeros and are smoothed the same way. A quiet echo (nothing for a while on either side) costs nothing */
+                const s32 on = e.on ? -1 : 0; enum { P = 19 }; static s16 row[4][P + 128], ans[2][P + 128]; for (int k = 0; k < 4; k++) memcpy(row[k], e.past[k], P * 2); for (int k = 0; k < 2; k++) memcpy(ans[k], e.back[k], P * 2); const u32 h = n / 2; s32 any = 0;
+                { const u32 f = odd; for (u32 s = 0; s < n; s++) { const s32 l = clip((((B[2 * s] + C[2 * s]) & WL) + (x[2 * s] & QL)) & on), r = clip((((B[2 * s + 1] + C[2 * s + 1]) & WR) + (x[2 * s + 1] & QR)) & on); const u32 w = (s ^ f) & 1; row[w][P + s / 2] = l; row[2 + w][P + s / 2] = r; any |= l | r; } }      /* row 0, 2: the even ones; 1, 3: those the echo works on */
+                if (any) e.quiet = 0; if (e.quiet < 256) for (u32 k = 0; k < h; k++) in[2 * k] = (smooth(row[1] + k) + (row[0][k + 10] << 14)) >> 15, in[2 * k + 1] = (smooth(row[3] + k) + (row[2][k + 10] << 14)) >> 15; else memset(in, 0, h * 8);
+                echo_run(e, in, eo[c], h); s32 back = 0; for (u32 k = 0; k < h; k++) back |= (ans[0][P + k] = eo[c][2 * k]) | (ans[1][P + k] = eo[c][2 * k + 1]); for (int k = 0; k < 4; k++) memcpy(e.past[k], row[k] + h, P * 2); for (int k = 0; k < 2; k++) memcpy(e.back[k], ans[k] + h, P * 2); if (back) e.quiet = 0;
+                const bool still = e.quiet >= 256; if (e.quiet < 1 << 20) e.quiet += n;
+                for (u32 s = 0; s < n; s++) { s32 zl = 0, zr = 0; if (!still) { const u32 k = s / 2; if (s & 1) zl = smooth(ans[0] + k) >> 14, zr = smooth(ans[1] + k) >> 14; else zl = ans[0][k + 9], zr = ans[1][k + 9]; } to[2 * s] = last(((A[2 * s] + B[2 * s]) & DL) + (x[2 * s] & XL) + mu(zl, el), gl); to[2 * s + 1] = last(((A[2 * s + 1] + B[2 * s + 1]) & DR) + (x[2 * s + 1] & XR) + mu(zr, er), gr); }
+            }
             else for (u32 s = 0; s < n; s++) { to[2 * s] = last(((A[2 * s] + B[2 * s]) & DL) + (x[2 * s] & XL), gl); to[2 * s + 1] = last(((A[2 * s + 1] + B[2 * s + 1]) & DR) + (x[2 * s + 1] & XR), gr); }
         };
         half(0, str ? st : nullptr, m0, 0x800, 0x400, 0x200, 0x100, 0x80, 0x40, 0x20, 0x10, e0l, e0r, g0l, g0r, mid); if (a1l != 0x7FFF || a1r != 0x7FFF || true) for (u32 s = 0; s < n; s++) mid[2 * s] = (s32)(((s64)mid[2 * s] * a1l) >> 15), mid[2 * s + 1] = (s32)(((s64)mid[2 * s + 1] * a1r) >> 15);

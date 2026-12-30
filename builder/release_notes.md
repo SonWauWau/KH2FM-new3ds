@@ -10,6 +10,19 @@ The [guide on the front page](https://github.com/SonWauWau/KH2FM-new3ds#make-you
 
 This is an early version. Not tested yet: a PC that has no Linux (WSL) so far. Please report problems under Issues, but never attach the game, the patches or the result.
 
+**New in 0.4 beta 1: a test version**
+
+This one has only been tested in the emulator, **not yet on a real console**. If you just want to play, take the [newest finished release](https://github.com/SonWauWau/KH2FM-new3ds/releases/latest). The Updater does not fetch test versions, you need the Builder from this page. Before you copy: on the SD card, rename your old `cias/kh2game.cia`, so that you can go back to it. Your save stays.
+
+- **800 points across the upper screen** at 30 frames per second. In heavy scenes the 3D picture gets less sharp for a moment instead of slower; menus, health and most text stay sharp. Leave "Automatic speed" on for this.
+- **Less work for the graphics chip** in every picture at 800. How much faster that is on a real console is not measured yet.
+- **60 frames per second is a different thing now:** the game runs at 30, and a picture is calculated in between when there is time. On our New 2DS XL it never reached 60, so 30 is the default.
+- The music is closer to the PS2's sound chip.
+- C-Stick: left and right are swapped, up and down as before.
+- Once or twice, in a big scene, the picture stands still for about a third of a second. That is a measurement for finding out what slows the console down; the result is in `kh2/result.txt` if you quit with START + SELECT.
+- If the upper screen looks wrong or freezes: under OPTIONS, choose another sharpness than 800, and please open an issue.
+- Builder: building a new version on top of an old one could keep parts of the old program. That is fixed.
+
 **New in 0.3.1**
 
 - The app has its own look in the HOME menu: a 3D logo on the upper screen, an icon, and a sound when you select it. Another short sound plays when the game starts.

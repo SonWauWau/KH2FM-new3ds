@@ -49,9 +49,9 @@ static const char* name_of(u32 id, u8* kind = nullptr) { if (kind) *kind = id < 
 enum { P_PARTY, P_BTN = P_PARTY + 3, P_FPS = P_BTN + 8, P_OPT, P_METER = P_OPT + 5, P_SYS, P_INFO = P_SYS + 3, P_HEAD, PLACES }; static u32 key[PLACES]; static bool changed(int p, u32 k) { k |= 1; if (key[p] == k) return false; key[p] = k; return true; }
 static u32 num(const void* p, size_t n) { u32 h = 2166136261u; for (size_t i = 0; i < n; i++) h = (h ^ ((const u8*)p)[i]) * 16777619u; return h; }
 static int held = -1; static u64 ask_end = 0; static bool save_it = false; static u64 save_at = 0;      /* held: the place under the finger */
-static bool get(int i) { return i == 0 ? !rate_sixty : i == 1 ? show_fps : i == 2 ? !wish_.full : i == 3 ? wish_.sharp : wish_.ease; }      /* the left one of the two is chosen */
-static void set(int i, bool left) { if (get(i) == left) return; if (i == 0) rate_sixty = !left; else if (i == 1) show_fps = left; else if (i == 2) wish_.full = !left; else if (i == 3) wish_.sharp = left; else wish_.ease = left; save_it = true; save_at = svcGetSystemTick(); }
-static u16 fps_colour(void) { return v_fps >= (rate_sixty ? 55 : 28.5f) ? GREEN : v_fps >= 25 ? YELLOW : RED; }
+static bool two(void) { return rate_sixty || wish_.smooth; } static int get(int i) { return i == 0 ? two() : i == 1 ? !show_fps : i == 2 ? wish_.full : i == 3 ? wish_.eight ? 2 : wish_.sharp : !wish_.ease; }      /* which one is chosen, from the left: 0, 1 (2) */
+static void set(int i, int k) { if (get(i) == k) return; if (i == 0) rate_sixty = false, wish_.smooth = k; else if (i == 1) show_fps = !k; else if (i == 2) wish_.full = k; else if (i == 3) wish_.sharp = k == 1, wish_.eight = k == 2; else wish_.ease = !k; save_it = true; save_at = svcGetSystemTick(); }
+static u16 fps_colour(void) { return v_fps >= (two() ? 55 : 28.5f) ? GREEN : v_fps >= 25 ? YELLOW : RED; }
 static void draw(void)
 {
     int depth; const u32 m = menu_top(&depth); const bool list = page == 0 && depth > 1, party = member(0).there; const int pic = page == 0 ? list ? 2 : 0 : page == 1 ? 4 : 6; char b[80];
@@ -79,7 +79,7 @@ static void draw(void)
     }
     else if (page == 1)
     {
-        for (int i = 0; i < 5; i++) if (changed(P_OPT + i, 2 | get(i) << 2)) { put(R_OPT_A[i], pic + get(i)); put(R_OPT_B[i], pic + !get(i)); flush({R_OPT_A[i].x, 0, 140, 240}); }
+        for (int i = 0; i < 5; i++) if (changed(P_OPT + i, 2 | get(i) << 2)) { put(R_OPT_A[i], pic + (get(i) == 0)); put(R_OPT_B[i], pic + (get(i) == 1)); if (i == 3) put(R_OPT_C[0], pic + (get(i) == 2)); flush({R_OPT_A[i].x, 0, (short)(316 - R_OPT_A[i].x), 240}); }
         const u32 v[7] = {(u32)(v_fps * 10), (u32)v_speed, (u32)(v_game * 10), (u32)(v_draw * 10), (u32)(chip_ms * 10), (u32)cut_w, (u32)cut_h}; static u32 was = 0; if (was != v_n || !key[P_METER]) { was = v_n; if (changed(P_METER, num(v, sizeof(v)))) { const Rect_& q = R_METER[0]; put(q, pic); snprintf(b, sizeof(b), "%d", (int)(v_fps + .5f)); text(q.x + 10, q.y + 1, HUGE_, b, fps_colour()); text(q.x + 50, q.y + 18, MID, "FPS", WHITE);
             snprintf(b, sizeof(b), "%s %d %%", say("Tempo", "Speed"), v_speed); text(q.x + 92, q.y + 5, TINY, b, WHITE); snprintf(b, sizeof(b), "%s %d x %d", say("Bild", "Size"), cut_h, cut_w); text(q.x + 92, q.y + 22, TINY, b, WHITE); snprintf(b, sizeof(b), "%s %.1f ms", say("Spiel", "Game"), v_game); text(q.x + 200, q.y + 1, TINY, b, GREY); snprintf(b, sizeof(b), "%s %.1f ms", say("Zeichnen", "Drawing"), v_draw); text(q.x + 200, q.y + 14, TINY, b, GREY); snprintf(b, sizeof(b), "%s %.1f ms", say("Grafikchip", "Graphics"), (float)chip_ms); text(q.x + 200, q.y + 27, TINY, b, GREY); flush(q); } }
     }
@@ -96,11 +96,11 @@ static void touched(int x, int y)      /* the finger has just come down */
     int depth; const u32 m = menu_top(&depth);
     if (page == 0 && depth < 2) { for (int i = 0; i < 5; i++) if (in(R_BTN[i], x, y)) { held = P_BTN + i; if (i == 4) want(KEY, 0x800); else if (m && (u32)i < count(MENU)) want(ROW, i); return; } }
     else if (page == 0) { if (in(R_BACK[0], x, y)) { held = P_BTN + 5; want(KEY, 0x4000); return; } const u32 n = count(m), cur = cursor(m), top = n > 5 ? std::min<u32>(n - 5, cur > 2 ? cur - 2 : 0) : 0; for (int i = 0; i < 5; i++) if (in(R_ROW[i], x, y) && top + i < n) { held = P_BTN + i; want(ENTRY, top + i); return; } }
-    else if (page == 1) { for (int i = 0; i < 5; i++) { if (in(R_OPT_A[i], x, y)) set(i, true); else if (in(R_OPT_B[i], x, y)) set(i, false); } }
+    else if (page == 1) { for (int i = 0; i < 5; i++) { if (in(R_OPT_A[i], x, y)) set(i, 0); else if (in(R_OPT_B[i], x, y)) set(i, 1); else if (i == 3 && in(R_OPT_C[0], x, y)) set(i, 2); } }
     else for (int i = 0; i < 3; i++) if (in(R_SYS[i], x, y)) { held = P_SYS + i; if (i == 0) want(KEY, 8); else if (i == 1) want(KEY, 1); else if (ask_end) quit = true; else ask_end = svcGetSystemTick(); if (i != 2) ask_end = 0; return; }
 }
-static void save(void) { if (!save_it) return; save_it = false; card_door(true); FILE* f = fopen(FOLDER "options.txt", "r+"); if (!f) f = fopen(FOLDER "options.txt", "w"); if (!f) { card_door(false); return; } fprintf(f, "KHO1 %d %d %d %d %d\n", rate_sixty, show_fps, wish_.full, wish_.sharp, wish_.ease); fclose(f); card_door(false); }
-static void load(void) { if (FILE* f = fopen(FOLDER "options.txt", "r")) { int v[5]; if (fscanf(f, "KHO1 %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4) == 5) rate_sixty = v[0], show_fps = v[1], wish_.full = v[2], wish_.sharp = v[3], wish_.ease = v[4]; fclose(f); } }
+static void save(void) { if (!save_it) return; save_it = false; card_door(true); FILE* f = fopen(FOLDER "options.txt", "r+"); if (!f) f = fopen(FOLDER "options.txt", "w"); if (!f) { card_door(false); return; } fprintf(f, "KHO2 %d %d %d %d %d\n", two(), show_fps, wish_.full, get(3), wish_.ease); fclose(f); card_door(false); }
+static void load(void) { if (FILE* f = fopen(FOLDER "options.txt", "r")) { int v[6]; if (fscanf(f, "KHO%d %d %d %d %d %d", v + 5, v, v + 1, v + 2, v + 3, v + 4) == 6) wish_.smooth = v[0] && v[5] != 1, show_fps = v[1], wish_.full = v[2], wish_.sharp = v[3] == 1 && v[5] != 1, wish_.eight = v[3] == 2 || v[5] == 1, wish_.ease = v[4] || v[5] == 1; fclose(f); }      /* KHO1: a file of an older app. The owner wants 30 a second that never stumble, and 800 points */ }
 static u8* whole_file(const char* n, u32* size) { FILE* f = fopen(n, "rb"); if (!f) return nullptr; fseek(f, 0, SEEK_END); *size = ftell(f); rewind(f); u8* p = (u8*)malloc(*size); if (p && fread(p, 1, *size, f) != *size) { free(p); p = nullptr; } fclose(f); return p; }
 static bool start(void)
 {

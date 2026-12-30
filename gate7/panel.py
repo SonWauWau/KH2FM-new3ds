@@ -76,13 +76,14 @@ def tabs(p, on):
 R = {}      # the places, for the program
 BUTTONS = [('COMMAND', i_command), ('MAGIC', i_magic), ('ITEM', i_item), ('DRIVE', i_drive), ('LOCK ON', i_lock)]
 R['BTN'] = [(156, y, 160, 37) for y in (39, 78, 117, 155, 194)]; R['ROW'] = [(156, y, 160, 27) for y in (64, 91, 118, 146, 173)]; R['HEAD'] = [(154, 38, 164, 25)]; R['BACK'] = [(156, 202, 160, 30)]; R['PARTY'] = [(5, 60 + i*47, 143, 46) for i in range(3)]; R['FPS'] = [(3, 210, 147, 24)]; R['TAB'] = TAB
-OPT = [('Bilder pro Sekunde', '30', '60'), ('FPS-Anzeige', 'An', 'Aus'), ('Bildgröße', 'Original', 'Breit'), ('Schärferes Bild', 'An', 'Aus'), ('Tempo-Automatik', 'An', 'Aus')]
-R['OPT_A'] = [(176, 43 + i*30, 68, 24) for i in range(5)]; R['OPT_B'] = [(246, 43 + i*30, 68, 24) for i in range(5)]; R['METER'] = [(4, 194, 312, 43)]; R['SYS'] = [(200, 63 + i*42, 112, 38) for i in range(3)]; R['INFO'] = [(8, 194, 304, 40)]
+OPT = [('Bilder pro Sekunde', '30', '60'), ('FPS-Anzeige', 'An', 'Aus'), ('Bildgröße', 'Original', 'Breit'), ('Schärfe', 'Normal', 'Scharf'), ('Tempo-Automatik', 'An', 'Aus')]
+R['OPT_A'] = [(176, 43 + i*30, 68, 24) for i in range(5)]; R['OPT_B'] = [(246, 43 + i*30, 68, 24) for i in range(5)]; WIDE = R['OPT_A'][3], R['OPT_B'][3]; R['OPT_A'][3], R['OPT_B'][3], R['OPT_C'] = (146, 133, 54, 24), (203, 133, 54, 24), [(260, 133, 54, 24)];      # sharpness has three: normal, 480 and 800 points
+R['METER'] = [(4, 194, 312, 43)]; R['SYS'] = [(200, 63 + i*42, 112, 38) for i in range(3)]; R['INFO'] = [(8, 194, 304, 40)]
 KEYS = (('Schiebepad', 'laufen'), ('C-Stick', 'Kamera'), ('A', 'bestätigen, angreifen'), ('B', 'springen, zurück'), ('X', 'Reaktion'), ('Y', 'blocken, rollen'), ('Kreuz', 'im Menü wählen'), ('R', 'Ziel festhalten'), ('L', 'Schnellmenü'), ('START', 'Pause'))
 ENG = False      # the English pages: the same pictures with other words
-WORD = {'ZURÜCK': 'BACK', 'STEUERUNG': 'CONTROLS', 'SPIEL': 'GAME', 'ICH-SICHT': '1ST PERSON', 'BEENDEN': 'QUIT', 'Bilder pro Sekunde': 'Frames per second', 'FPS-Anzeige': 'FPS display', 'An': 'On', 'Aus': 'Off', 'Bildgröße': 'Picture size', 'Breit': 'Wide', 'Schärferes Bild': 'Sharper picture', 'Tempo-Automatik': 'Automatic speed',
+WORD = {'ZURÜCK': 'BACK', 'STEUERUNG': 'CONTROLS', 'SPIEL': 'GAME', 'ICH-SICHT': '1ST PERSON', 'BEENDEN': 'QUIT', 'Bilder pro Sekunde': 'Frames per second', 'FPS-Anzeige': 'FPS display', 'An': 'On', 'Aus': 'Off', 'Bildgröße': 'Picture size', 'Breit': 'Wide', 'Schärfe': 'Sharpness', 'Scharf': 'Sharp', 'Tempo-Automatik': 'Automatic speed',
     'Schiebepad': 'Circle Pad', 'laufen': 'move', 'Kamera': 'camera', 'bestätigen, angreifen': 'confirm, attack', 'springen, zurück': 'jump, back', 'Reaktion': 'reaction', 'blocken, rollen': 'guard, roll', 'Kreuz': 'D-Pad', 'im Menü wählen': 'choose in menus', 'Ziel festhalten': 'lock on', 'Schnellmenü': 'shortcuts'}
-SAME = {'PARTY', 'PAUSE', 'Original', '30', '60', 'C-Stick', 'A', 'B', 'X', 'Y', 'R', 'L', 'START', 'Pause', *TABS, *(b[0] for b in BUTTONS)}
+SAME = {'PARTY', 'PAUSE', 'Original', 'Normal', '800', '30', '60', 'C-Stick', 'A', 'B', 'X', 'Y', 'R', 'L', 'START', 'Pause', *TABS, *(b[0] for b in BUTTONS)}
 def tr(t): return t if not ENG or t in SAME else WORD[t]
 def page(k, lit):
     p = Pen(W, H); ground(p)
@@ -93,7 +94,7 @@ def page(k, lit):
         tabs(p, 1); frame(p, 2, 38, 316, 153)
         for i, (t, a, b) in enumerate(OPT):
             p.text(12, R['OPT_A'][i][1] + 17, t, 13.5)
-            for r, v in ((R['OPT_A'][i], a), (R['OPT_B'][i], b)):
+            for r, v in ((R['OPT_A'][i], a), (R['OPT_B'][i], b), *([(R['OPT_C'][0], '800')] if i == 3 else [])):
                 x, y, w, h = r; p.round(x + 1, y + 1, w - 2, h - 2, 7); p.grad(x, y, x, y + h, *(((0, (255, 132, 96)), (1, (150, 10, 30))) if lit else ((0, (44, 54, 112)), (1, (14, 18, 54))))); p.fill_preserve(); p.col(*((255, 226, 120) if lit else (84, 108, 190))); p.set_line_width(1.6); p.stroke(); p.text(x + w/2, y + 16.5, v, 12.5, (255, 255, 255) if lit else (160, 172, 214), mid=True)
         frame(p, 2, 193, 316, 45)
     if k == 3:
@@ -152,9 +153,11 @@ def words(pages):
         if k == 3: head(12, 'STEUERUNG', 100); head(206, 'SPIEL', 262); [(wipe(x + 22, x + w - 10, y + 9, y + h - 9), L.append((x + w/2 + 3, y + 25, t, 11, (255, 255, 255), (206, 220, 255), True))) for (x, y, w, h), t in zip(R['SYS'], ('PAUSE', 'ICH-SICHT', 'BEENDEN'))]
         S = []      # the small ones: place, words, points for a part, colour, middle, width
         if k == 2:
+            x, y, w, h = WIDE[0]; box = a[y:y+h, x:x+w].copy(); wipe(10, 173, y + 2, y + 22); a[y-1:y+h+1, 110:315] = np.median(a[y-1:y+h+1, 168:174], 1)[:, None]      # the drawing has two boxes there; three narrower ones are made of the first one's two ends
+            for x, y, w, h in (R['OPT_A'][3], R['OPT_B'][3], R['OPT_C'][0]): a[y:y+h, x:x+w//2] = box[:, :w//2]; a[y:y+h, x+w//2:x+w] = box[:, -(w - w//2):]
             for i, (t, a_, b_) in enumerate(OPT):
-                y = R['OPT_A'][i][1]; wipe(10, 173, y + 2, y + 22); S.append((11, y + 17, t, 1.45, (255, 255, 255), False, .95))
-                for (x, y, w, h), v in ((R['OPT_A'][i], a_), (R['OPT_B'][i], b_)): wipe(x + 7, x + w - 7, y + 5, y + h - 5); S.append((x + w/2, y + 16.5, v, 1.32, (255, 255, 255) if lit else (160, 176, 226), True, .9))
+                y = R['OPT_A'][i][1]; wipe(10, R['OPT_A'][i][0] - 3, y + 2, y + 22); S.append((11, y + 17, t, 1.45, (255, 255, 255), False, .95))
+                for (x, y, w, h), v in ((R['OPT_A'][i], a_), (R['OPT_B'][i], b_), *([(R['OPT_C'][0], '800')] if i == 3 else [])): wipe(x + 7, x + w - 7, y + 5, y + h - 5); S.append((x + w/2, y + 16.5, v, 1.32, (255, 255, 255) if lit else (160, 176, 226), True, .9))
         if k == 3:
             wipe(8, 184, 61, 187)
             for i, (a_, b_) in enumerate(KEYS): S.append((9, 72 + i*12.4, a_, 1, (255, 226, 130), False, .95)); S.append((80, 72 + i*12.4, b_, 1, (255, 255, 255), False, .95))
