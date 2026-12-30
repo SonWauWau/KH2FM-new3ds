@@ -7,7 +7,7 @@ import os, sys, json, shlex, signal, threading, time, shutil, struct, hashlib, s
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); INPUT = HERE + '/input'; OUT = os.environ.get('KH2_OUTPUT') or HERE + '/output'
 W = os.path.abspath(os.path.expanduser(os.environ.get('KH2_WORK') or '~/kh2fm-build')); HOME = W + '/home'; R = HOME + '/kh2-3ds'; DL = W + '/downloads'; DONE = W + '/done'; LOGS = HERE + '/logs'
-CODE = ['gate2', 'gate3', 'gate4', 'gate5', 'gate6', 'gate7', 'gate8', 'tools', 'patches']
+CODE = ['gate2', 'gate3', 'gate4', 'gate5', 'gate6', 'gate7', 'gate8', 'tools', 'patches', 'banner']
 ELF = 'd869ce4b8edd61cb978c4ff9ede595fe4d7d7b21cbb96a145275217120d8bc87'; IDX = '9da5cd7a973d047907eed373b091d7932c5e7a267fd9d3038898e241b9713c18'
 ENGLISH = 'f6ab63086e798f5eb4bd06dcd4422018f01db42af1e561cd81d5582844f7ae4c'      # KH2.IDX of the copy with the English patch, v0.99.15222.0425r
 GERMAN = ['German_RevFinal', 'Title_RevFinal', 'GermanBattle1_RevFinal', 'GermanMap_RevFinal', 'GermanBattle2_RevFinal', 'German_RevUndubFinal']
@@ -263,7 +263,7 @@ def main():
                 for p in (f'{R}/build/game/{n}.{x}', f'{OUT}/kh2/{n}.{x}'):
                     if os.path.exists(p): os.remove(p)
             if os.path.exists(f'{DONE}/{n}'): os.remove(f'{DONE}/{n}')
-    steps += [('app', 'Building the app', step_app, T + lang + code('gate2', 'gate4', 'gate5', 'gate6', 'gate7', 'gate8')), ('card', 'Putting everything for the SD card together', step_card, None)]; again = False; t0 = time.time()
+    steps += [('app', 'Building the app', step_app, T + lang + code('gate2', 'gate4', 'gate5', 'gate6', 'gate7', 'gate8', 'banner')), ('card', 'Putting everything for the SD card together', step_card, None)]; again = False; t0 = time.time()
     for i, (n, t, f, key) in enumerate(steps):
         d = f'{DONE}/{n}'; key = key and hashlib.sha256(key.encode()).hexdigest()
         if key and os.path.exists(d) and open(d).read() == key and not (again and n in ('translate', 'lean', 'sound', 'app')): say(f'[{i + 1:2}/{len(steps)}] {t}: already done'); continue

@@ -159,6 +159,7 @@ input
 | `gate6/` | graphics: the PS2's vector unit and drawing commands on the 3DS chip |
 | `gate7/` | the app: picture, sound, movies, lower screen |
 | `gate8/` | languages and button pictures |
+| `banner/` | what the HOME menu shows of the app: 3D logo, icon, two short sounds. Added for this port, not needed to build it |
 | `builder/` | the Windows program |
 | `GATES.md` | measurements, rules of the graphics chip, decisions |
 

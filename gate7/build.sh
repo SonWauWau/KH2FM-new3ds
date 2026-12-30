@@ -16,7 +16,7 @@ O=$(sed -n 's/^build .*kh2gate5.elf: ln //p' build/gate5/build.ninja | sed "s#[^
 ${X}g++ -specs=3dsx.specs -g $A -Wl,-Map,$B/kh2game.map -Wl,--section-ordering-file=$PWD/$B/order.ld $O $B/stage.o $B/audio.o $B/all.o -L$DEVKITPRO/libctru/lib -lcitro3d -lctru -lm -o $B/kh2game.elf || exit 1
 # the 3DS starts an app at its first byte, whatever the file says: another function there = undefined instruction at once (build d88cd43c)
 [ "$(${X}nm $B/kh2game.elf | grep ' T _start$' | cut -d' ' -f1)" = 00100000 ] || { echo 'NOT BUILT: the start of the app is not at its beginning'; exit 1; }
-smdhtool --create "Kingdom Hearts II" "Final Mix, from your own disc" "fan project" $([ -f banner/icon.png ] && echo banner/icon.png || echo $DEVKITPRO/libctru/default_icon.png) $B/kh2game.smdh || exit 1      # banner/: icon and 3D picture for the home menu, only if they are there (not in the public repo)
+smdhtool --create "Kingdom Hearts II" "Final Mix, from your own disc" "fan project" $([ -f banner/icon.png ] && echo banner/icon.png || echo $DEVKITPRO/libctru/default_icon.png) $B/kh2game.smdh || exit 1      # banner/: icon and 3D picture for the home menu, only if they are there
 # MaxCpu 0xD0: at most 80 % of core 1, and bit 7 = the mode in short turns ("multi"); without that bit the kernel uses the mode Luma calls half broken
 # IORegisterMapping: the memory of the sound chip. Without it ndspInit crashes on the 2DS (build 8cfa154d); the emulator does not notice
 sed "s#@ROMFS@#$RF#" gate7/kh2game.rsf > $B/kh2game.rsf

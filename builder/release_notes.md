@@ -8,6 +8,10 @@ The [guide on the front page](https://github.com/SonWauWau/KH2FM-new3ds#make-you
 
 This is an early version. Not tested yet: a PC that has no Linux (WSL) so far. Please report problems under Issues, but never attach the game, the patches or the result.
 
+**New in 0.3.1**
+
+- The app has its own look in the HOME menu: a 3D logo on the upper screen, an icon, and a sound when you select it. Another short sound plays when the game starts.
+
 **New in 0.3**
 
 - The HOME button works: the game pauses, and you can go back to it or close it from the HOME menu. If the game is saving, it finishes that first.

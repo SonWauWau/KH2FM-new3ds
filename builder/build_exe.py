@@ -7,7 +7,7 @@ else: t = subprocess.run(['cmd.exe', '/c', 'echo %TEMP%'], capture_output=True, 
 try:
     os.chdir(R); subprocess.run([sys.executable, 'builder/icon.py', os.path.join(T, 'icon.ico')], check=True)
     with zipfile.ZipFile(os.path.join(T, 'payload.zip'), 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for top in ('gate2', 'gate3', 'gate4', 'gate5', 'gate6', 'gate7', 'gate8', 'tools', 'patches', 'make_cia.py', 'make_cia.sh'):
+        for top in ('gate2', 'gate3', 'gate4', 'gate5', 'gate6', 'gate7', 'gate8', 'tools', 'patches', 'banner', 'make_cia.py', 'make_cia.sh'):
             for f in [top] if os.path.isfile(top) else sorted(os.path.join(r, n).replace(os.sep, '/') for r, D, F in os.walk(top) for n in F if '__pycache__' not in r):
                 i = zipfile.ZipInfo(f, (2026, 1, 1, 0, 0, 0)); i.compress_type = zipfile.ZIP_DEFLATED; i.create_system = 3
                 with open(f, 'rb') as s: z.writestr(i, s.read())

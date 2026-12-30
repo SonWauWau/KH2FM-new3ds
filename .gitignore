@@ -28,3 +28,5 @@ __pycache__/
 *.pyc
 # only the few pictures of the front page
 !screenshots/*.png
+# and the icon of the app
+!banner/icon.png
