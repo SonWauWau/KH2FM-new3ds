@@ -4,6 +4,8 @@ Builds Kingdom Hearts II Final Mix for New 3DS / New 2DS from **your own disc**.
 2. Choose your files, press **Start** and wait.
 3. Press **Copy to SD card...**, then install `cias/kh2game.cia` with FBI.
 
+**You have built the game before, on this PC?** Then take `KH2FM-Updater-windows-x86_64.exe` instead: put in the SD card of your 3DS, press **UPDATE**, install `cias/kh2game.cia` with FBI. Only what is new is built and copied, your saves stay. You need to download the Updater only once. It is new and not tested with a real SD card yet: please report problems under Issues.
+
 The [guide on the front page](https://github.com/SonWauWau/KH2FM-new3ds#make-your-own-app-step-by-step) explains every step.
 
 This is an early version. Not tested yet: a PC that has no Linux (WSL) so far. Please report problems under Issues, but never attach the game, the patches or the result.

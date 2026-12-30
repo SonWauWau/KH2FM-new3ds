@@ -1,20 +1,35 @@
-# Builds the Windows program out of the code in this repo and publishes it. Runs only when a version tag like v0.2 is pushed; a release that is already there stays as it is
+# Builds the Windows programs out of the code in this repo and publishes them.
+# A tag like v0.4: a new release with the Builder and the Updater; a release that is already there stays as it is.
+# A tag like updater-v1.0: only the Updater, into the newest release that is there. The app is the same then, so there must be no new version number: everybody would build it again for nothing
 name: Release
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'updater-v*']
 permissions:
   contents: write
 jobs:
-  builder:
+  release:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6
-      - name: Build
+      - name: Build the Updater
+        run: python updater/build_exe.py KH2FM-Updater-windows-x86_64.exe
+      - name: Build the Builder
+        if: startsWith(github.ref_name, 'v')
         run: python builder/build_exe.py KH2FM-Builder-windows-x86_64.exe
-      - name: Publish
+      - name: Publish a new version
+        if: startsWith(github.ref_name, 'v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" KH2FM-Builder-windows-x86_64.exe --verify-tag --title "KH2FM Builder ${GITHUB_REF_NAME#v}" --notes-file builder/release_notes.md
+        run: gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" KH2FM-Builder-windows-x86_64.exe KH2FM-Updater-windows-x86_64.exe --verify-tag --title "KH2FM Builder ${GITHUB_REF_NAME#v}" --notes-file builder/release_notes.md
+      - name: Put the Updater into the newest release
+        if: startsWith(github.ref_name, 'updater-v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T=$(gh release view --json tagName --jq .tagName)
+          gh release upload "$T" KH2FM-Updater-windows-x86_64.exe --clobber
+          gh release edit "$T" --notes-file builder/release_notes.md

@@ -117,9 +117,19 @@ The **HOME button** pauses the game: you can go back to it or close it from the 
 | The app says that files are missing | The folder `kh2` is not at the top of the card, or not everything was copied. Copy it again |
 | It is slow in big fights | Known, see [What works](#what-works). On the lower screen under OPTIONS, "Sharper picture" off and "Automatic speed" on help |
 
-**New version?** Download the new Builder and press Start, your files are remembered. Only what changed is built again. Then copy it onto the card again. Your saves are in `kh2/save` on the card: do not delete the folder `kh2` there.
+### New version? Use the Updater
 
-**Need the room back?** The Builder keeps its things in the folder `KH2FM-Builder` in your user folder, and its work (about 12 GB) inside Linux. If you use that Linux for nothing else, open the Windows start menu, type `cmd`, press Enter, and enter `wsl --unregister Ubuntu-24.04`. **This deletes the whole Linux and everything in it.** The next build then starts from zero.
+Get **`KH2FM-Updater-windows-x86_64.exe`** from the [newest release](https://github.com/SonWauWau/KH2FM-new3ds/releases/latest) once. From then on, for every new version:
+
+1. Put the SD card of your 3DS into the PC on which you built the game, and start the Updater.
+2. Press **UPDATE**. It gets the newest version by itself, builds only what is new from your own disc (a few minutes, on slow PCs longer), and replaces only the files on the card that changed.
+3. Put the card back into the 3DS and install `cias/kh2game.cia` with **FBI**.
+
+Your saves stay: the Updater never writes into `kh2/save`, and it keeps a copy of your saves in the folder `KH2FM-Updater` in your user folder. It needs the disc images you gave the Builder, and the Builder's work inside Linux. It is new: tested on one PC with a copy of a card, not yet with a real SD card. Please report problems under Issues.
+
+The Builder can still do it, too: download the new one, press Start, then **Copy to SD card...**. Do not delete the folder `kh2` on the card, your saves are in it.
+
+**Need the room back?** The Builder keeps its things in the folder `KH2FM-Builder` in your user folder, and its work (about 12 GB) inside Linux. If you use that Linux for nothing else, open the Windows start menu, type `cmd`, press Enter, and enter `wsl --unregister Ubuntu-24.04`. **This deletes the whole Linux and everything in it.** The next build or update then starts from zero. The folder with the result (about 7 GB) can go as soon as everything is on the card.
 
 **Please keep the result to yourself.** It contains the game. Do not upload or share it.
 
