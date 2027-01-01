@@ -20,12 +20,13 @@ def fat(a, b):
     """both kinds of Mac in one file"""
     o = b''; h = struct.pack('>II', 0xCAFEBABE, 2); at = 1 << 14
     for d in (a, b): cpu, sub = struct.unpack_from('<II', d, 4); h += struct.pack('>5I', cpu, sub, at, len(d), 14); o += d + bytes(-len(d) % (1 << 14)); at = (1 << 14) + len(o)
-    return h.ljust(1 << 14, b'\0') + o
+    return h.ljust(1 << 14, b'\0') + o[:-(-len(b) % (1 << 14)) or None]      # nothing behind the last one: Apple's codesign refuses that
 def icns(ico):
     """the picture of 256 points out of the .ico, as the Mac wants it"""
     b = open(ico, 'rb').read(); n = struct.unpack_from('<H', b, 4)[0]; l, o = struct.unpack_from('<II', b, 6 + 16*(n - 1) + 8); p = b[o:o + l]; assert p[1:4] == b'PNG'; e = b'ic08' + struct.pack('>I', len(p) + 8) + p; return b'icns' + struct.pack('>I', len(e) + 8) + e
 def sign(app):
-    c = ['codesign', '--force', '--sign', '-', app] if sys.platform == 'darwin' else ['rcodesign', 'sign', app]; subprocess.run(c, check=True, stdout=subprocess.DEVNULL)
+    c = ['codesign', '--force', '--sign', '-', app] if sys.platform == 'darwin' else ['rcodesign', 'sign', app]; r = subprocess.run(c, capture_output=True, text=True)
+    if r.returncode: sys.exit('signing failed: ' + r.stderr)
 T = tempfile.mkdtemp()
 try:
     os.makedirs(OUT, exist_ok=True); subprocess.run([sys.executable, R + '/builder/icon.py', T + '/icon.ico'], check=True)
@@ -35,7 +36,10 @@ try:
         with open(f'{OUT}/{name}-linux-x86_64.tar.gz', 'wb') as f, gzip.GzipFile('', 'wb', 9, f, 0) as g, tarfile.open(fileobj=g, mode='w') as t: t.addfile(i, io.BytesIO(b))
         for a in ('amd64', 'arm64'): go(s, role, 'darwin', a, f'{T}/{a}')
         app = f'{T}/{name.replace("-", " ")}.app'; os.makedirs(app + '/Contents/MacOS'); os.makedirs(app + '/Contents/Resources'); x = f'{app}/Contents/MacOS/{name}'
-        open(x, 'wb').write(fat(open(T + '/amd64', 'rb').read(), open(T + '/arm64', 'rb').read())); os.chmod(x, 0o755); open(app + '/Contents/Resources/icon.icns', 'wb').write(icns(T + '/icon.ico'))
+        
+        if sys.platform == 'darwin': subprocess.run(['lipo', '-create', T + '/amd64', T + '/arm64', '-output', x], check=True)
+        else: open(x, 'wb').write(fat(open(T + '/amd64', 'rb').read(), open(T + '/arm64', 'rb').read()))
+        os.chmod(x, 0o755); open(app + '/Contents/Resources/icon.icns', 'wb').write(icns(T + '/icon.ico'))
         why = 'To read the files you choose and to write the result.'; plistlib.dump({'CFBundleName': name.replace('-', ' '), 'CFBundleDisplayName': name.replace('-', ' '), 'CFBundleIdentifier': 'io.github.sonwauwau.kh2fm.' + role, 'CFBundleExecutable': name, 'CFBundleIconFile': 'icon', 'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': VERSION, 'CFBundleVersion': re.sub(r'[^\d.].*', '', VERSION), 'LSMinimumSystemVersion': '13.0',
             'LSUIElement': True,      # the window is in the browser: no icon in the Dock that would wait for a window
             **{f'NS{k}UsageDescription': why for k in ('DesktopFolder', 'DocumentsFolder', 'DownloadsFolder', 'RemovableVolumes', 'NetworkVolumes')}}, open(app + '/Contents/Info.plist', 'wb')); sign(app)
