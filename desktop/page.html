@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KH2FM</title>
+<style>
+:root{--ink:#1c2236;--dim:#5b6278;--line:#cfd4e3;--blue:#2c5cc8;--night:#18204e;--soft:#f6f7fb;--bad:#b22222;--good:#1f7a4d}
+*{box-sizing:border-box} body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#fff}
+header{background:var(--night);color:#fff;padding:16px 24px} header h1{margin:0;font-size:21px;font-weight:600} header p{margin:2px 0 0;color:#bec8f0}
+main{max-width:860px;margin:0 auto;padding:18px 24px 40px} [hidden]{display:none!important}
+.row{margin-bottom:14px} .row label{font-weight:600} .row small{color:var(--dim);margin-left:8px;font-size:13px} .row div{display:flex;gap:8px;margin-top:4px}
+input[type=text],select{flex:1;min-width:0;font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:inherit}
+button{font:inherit;padding:7px 14px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:var(--ink);cursor:pointer} button:hover:not(:disabled){border-color:var(--blue)} button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;padding:9px 26px} :focus-visible{outline:3px solid #9db8f5;outline-offset:1px}
+#buttons{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0} #big{display:block;margin:18px auto;font-size:26px;padding:18px 90px} #cardline{text-align:center;font-weight:600;font-size:17px;margin:8px 0}
+#status{white-space:pre-line;min-height:24px;margin:10px 0;overflow-wrap:anywhere} #status.bad{color:var(--bad);font-weight:600} .track{height:14px;background:#e6e9f3;border-radius:7px;overflow:hidden} #bar{height:100%;width:0;background:var(--blue);transition:width .4s}
+#after{white-space:pre-line;margin:16px 0;overflow-wrap:anywhere} #log{height:260px;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+summary{cursor:pointer;color:var(--blue)} #note{background:#fff4d6;border:1px solid #ecd48a;border-radius:6px;padding:10px 14px;margin-bottom:14px}
+dialog{border:0;border-radius:10px;padding:20px 22px;width:min(700px,94vw);box-shadow:0 12px 50px #0005;color:var(--ink)} dialog::backdrop{background:#0e143555} dialog p{white-space:pre-line;margin:0 0 16px;overflow-wrap:anywhere} .end{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+#places{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0} #places button{padding:3px 10px;font-size:13px} #entries{height:300px;overflow:auto;border:1px solid var(--line);border-radius:6px} #entries button{display:flex;width:100%;border:0;border-radius:0;background:none;text-align:left;gap:10px;padding:6px 10px} #entries button:hover{background:#e9effc} #entries span{flex:1;overflow-wrap:anywhere} #entries i{color:var(--dim);font-style:normal;white-space:nowrap}
+</style></head><body>
+<header><h1 id="title"></h1><p id="sub"></p></header>
+<main>
+<div id="note" role="alert" hidden></div>
+<section id="builder" hidden>
+ <div id="rows"></div>
+ <div id="buttons"><button class="main" id="start">Start</button><button id="open">Open the result</button><button id="copy">Copy to SD card...</button><button id="logs">Logs</button></div>
+</section>
+<section id="updater" hidden>
+ <p id="cardline"></p><p id="pick" hidden><select id="which" aria-label="SD card"></select></p><button class="main" id="big">UPDATE</button>
+</section>
+<div id="status" role="status"></div>
+<div class="track" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" id="track"><div id="bar"></div></div>
+<div id="after"></div>
+<details id="details"><summary>Messages</summary><div id="log" tabindex="0"></div></details>
+</main>
+<dialog id="ask"><p></p><div class="end"><button value="no">No</button><button value="yes" class="main">Yes</button></div></dialog>
+<dialog id="tell"><p></p><div class="end"><button class="main">OK</button></div></dialog>
+<dialog id="sd"><p>The folders "cias" and "kh2" are copied to this card. Nothing on it is deleted, your saves stay as they are.</p><select id="sdlist" aria-label="SD card" style="width:100%"></select><div class="end"><button value="no">Cancel</button><button value="yes" class="main">Copy</button></div></dialog>
+<dialog id="files"><strong id="ftitle"></strong><div id="places"></div><div style="display:flex;gap:8px;margin-bottom:8px"><button id="up" aria-label="One folder up">&#8593;</button><input type="text" id="fpath" aria-label="Folder"></div><div id="entries"></div><div class="end"><button id="fno">Cancel</button><button id="fyes" class="main">Use this folder</button></div></dialog>
+<script>
+const T=new URLSearchParams(location.search).get('t'),$=i=>document.getElementById(i);let S=null,asked=0,gone=false
+const post=async(p,b={})=>{try{const r=await fetch(p+'?t='+T,{method:'POST',body:JSON.stringify(b)});if(!r.ok)throw 0;const j=await r.json();if(p!='/list'&&j.error)tell(j.error);return j}catch(e){tell('The program does not answer. Start it again, it goes on where it was.');return{}}}
+const tell=t=>{$('tell').querySelector('p').textContent=t;if(!$('tell').open)$('tell').showModal()};$('tell').querySelector('button').onclick=()=>$('tell').close()
+// yes or no in a dialog of the page
+function sure(text){return new Promise(ok=>{const d=document.createElement('dialog');d.innerHTML='<p></p><div class="end"><button>No</button><button class="main">Yes</button></div>';d.querySelector('p').textContent=text;const[n,y]=d.querySelectorAll('button');let r=false;n.onclick=()=>d.close();y.onclick=()=>{r=true;d.close()};d.onclose=()=>{d.remove();ok(r)};document.body.append(d);d.showModal()})}
+const F=[['game','1.  The game (needed)','The .iso of the Japanese Final Mix, SLPM-66675, not patched'],['english','2.  English (optional)','A copy with the English patch in it, .iso or .chd'],['german','3.  German (optional)','A copy with the German patch in it, .iso or .chd (or the folder with its .kh2patch files)'],['output','4.  Where to put the result','A folder with 8 GB of room. Later you copy it to the SD card']]
+const fields=()=>Object.fromEntries(F.map(([k])=>[k,$('f_'+k).value]))
+for(const[k,t,h]of F){const d=document.createElement('div');d.className='row';d.innerHTML=`<label for="f_${k}">${t}</label><small>${h}</small><div><input type="text" id="f_${k}" spellcheck="false" autocomplete="off"><button>Choose...</button><button aria-label="Clear ${k}">X</button></div>`;const[c,x]=d.querySelectorAll('button');c.onclick=()=>choose(k,h);x.onclick=()=>{$('f_'+k).value='';post('/fields',{fields:fields()})};d.querySelector('input').onchange=()=>post('/fields',{fields:fields()});$('rows').append(d)}
+// ---- choosing files
+let key='',here='';const size=n=>n>=2**30?(n/2**30).toFixed(1)+' GB':Math.ceil(n/2**20)+' MB'
+async function go(p){const r=await post('/list',{path:p,key});if(!r.path)return;here=r.path;$('fpath').value=here;$('up').onclick=()=>go(r.up)
+ $('places').replaceChildren(...r.places.map(x=>{const b=document.createElement('button');b.textContent=x.name;b.onclick=()=>go(x.path);return b}))
+ const L=r.entries.map(x=>{const b=document.createElement('button'),s=document.createElement('span'),i=document.createElement('i');s.textContent=(x.dir?'\u{1F4C1} ':'\u{1F4BF} ')+x.name;i.textContent=x.dir?'':size(x.size);b.append(s,i);b.onclick=()=>x.dir?go(x.path):take(x.path);return b})
+ if(!L.length||r.error){const p=document.createElement('p');p.style.padding='0 12px';p.textContent=r.error||(r.patches?'':'Nothing here that fits.');L.push(p)}$('entries').replaceChildren(...L);$('entries').scrollTop=0;$('fyes').hidden=!(key=='output'||(key=='german'&&r.patches))}
+function take(p){$('f_'+key).value=p;$('files').close();post('/fields',{fields:fields()})}
+function choose(k,h){key=k;$('ftitle').textContent=h;go($('f_'+k).value||$('f_game').value);$('files').showModal()}
+$('fno').onclick=()=>$('files').close();$('fyes').onclick=()=>take(here);$('fpath').onkeydown=e=>{if(e.key=='Enter')go($('fpath').value)}
+// ---- buttons
+async function stop(){if(S.stopping)return;if(await sure('Stop now? Nothing is lost: the next time it goes on with the step it is at now.'))post('/stop')}
+$('start').onclick=()=>S.running?stop():post('/start',{fields:fields()});$('open').onclick=()=>post('/open',{key:'output'});$('logs').onclick=()=>post('/open',{key:'logs'})
+$('big').onclick=()=>S.running?stop():S.never?post('/open',{key:'page'}):post('/start',{card:$('which').value})
+$('copy').onclick=()=>{if(!S.cards.length)return tell('I see no SD card of a 3DS.\n\n- Switch the 3DS off, put its SD card into this computer and wait until the system shows it. On Linux you may have to open it once in the file manager.\n- It must have been in the 3DS before: I look for the folder "Nintendo 3DS" on it.\n\nThen press this button again. Or press "Open the result" and copy the folders "cias" and "kh2" to the top of the card yourself.');$('sd').returnValue='';$('sd').showModal()}
+for(const b of $('sd').querySelectorAll('button'))b.onclick=()=>$('sd').close(b.value);$('sd').onclose=()=>{if($('sd').returnValue=='yes')post('/copy',{card:$('sdlist').value})}
+for(const b of $('ask').querySelectorAll('button'))b.onclick=()=>{post('/answer',{yes:b.value=='yes',id:S.askId});$('ask').close()};$('ask').oncancel=e=>e.preventDefault()
+// ---- what the program says
+function fill(sel,cards){const v=sel.value,t=JSON.stringify(cards);if(sel.dataset.t==t)return;sel.dataset.t=t;sel.replaceChildren(...cards.map(c=>{const o=document.createElement('option');o.value=c.root;o.textContent=c.name;return o}));if(cards.some(c=>c.root==v))sel.value=v}
+function show(s){const first=!S,was=S&&S.running;S=s;const up=s.role=='updater';document.title=(s.running?Math.round(s.bar/10)+'% ':'')+'KH2FM '+(up?'Updater':'Builder')
+ $('title').textContent=up?'Update Kingdom Hearts II on your 3DS':'Kingdom Hearts II Final Mix for New 3DS';$('sub').textContent=up?'Put the SD card of your 3DS into this computer and press the button. Your saves stay.':'Builds the app from your own disc. Nothing of the game is inside this program. Builder '+s.version
+ $('builder').hidden=up;$('updater').hidden=!up;for(const[k]of F){const i=$('f_'+k);if(document.activeElement!=i||s.running)i.value=s.fields[k]||'';for(const e of i.parentNode.children)e.disabled=s.running}
+ $('start').textContent=s.stopping?'Stopping ...':s.running?'Stop':'Start';$('open').disabled=$('copy').disabled=s.running||!s.there;fill($('sdlist'),s.cards);fill($('which'),s.cards)
+ if(up){const n=s.cards.length,c=$('cardline');$('pick').hidden=n<2||s.never||s.running;$('big').textContent=s.stopping?'Stopping ...':s.running?'Stop':s.never?'Get the Builder':'UPDATE';$('big').disabled=!s.running&&!s.never&&!n
+  c.textContent=s.never?'The game was never built on this computer.':n>1?'There are '+n+' cards of a 3DS. Which one?':n?'\u2713  SD card found: '+s.cards[0].name:'Waiting for the SD card of your 3DS ...';c.style.color=s.never?'var(--bad)':n==1?'var(--good)':'#a35a00'}
+ $('status').textContent=s.status||(up&&s.never?'The first time you need the KH2FM Builder. After that, this Updater is enough. Use the computer on which you built the game.':'');$('status').className=s.bad?'bad':'';$('bar').style.width=s.bar/10+'%';$('track').setAttribute('aria-valuenow',Math.round(s.bar/10));$('after').textContent=s.after
+ $('note').hidden=!s.other;$('note').textContent=s.other?'You started the KH2FM '+(s.other=='updater'?'Updater':'Builder')+', but the KH2FM '+(up?'Updater':'Builder')+' is still open. Close this page, wait half a minute, then start the other one again.':''
+ if(s.question&&asked!=s.askId){asked=s.askId;$('ask').querySelector('p').textContent=s.question;$('ask').showModal()}if(!s.question&&$('ask').open)$('ask').close();if(first&&!up)$('details').open=true}
+const E=new EventSource('/events?t='+T)
+E.onmessage=m=>{const d=JSON.parse(m.data),l=$('log');if(gone){gone=false;$('tell').close()}if(d.clear)l.textContent=''
+ if(d.lines.length){const end=l.scrollTop+l.clientHeight>l.scrollHeight-30;l.append(d.lines.join('\n')+'\n');if(end)l.scrollTop=l.scrollHeight}show(d.state)}
+E.onerror=()=>{if(!gone){gone=true;tell('The program was closed. Start it again, it goes on where it was.')}}
+</script></body></html>

@@ -1,6 +1,6 @@
-# Builds the Windows programs out of the code in this repo and publishes them.
-# A tag like v0.4: a new release with the Builder and the Updater; a release that is already there stays as it is.
-# A tag like updater-v1.0: only the Updater, into the newest release that is there. The app is the same then, so there must be no new version number: everybody would build it again for nothing
+# Builds the programs for Windows, Linux and Mac out of the code in this repo and publishes them.
+# A tag like v0.4: a new release with the Builders and the Updaters; a release that is already there stays as it is.
+# A tag like updater-v1.0: only the Updaters (and the Builders for Linux and Mac), into the newest release that is there. The app is the same then, so there must be no new version number: everybody would build it again for nothing
 name: Release
 on:
   push:
@@ -33,3 +33,26 @@ jobs:
           T=$(gh release view --json tagName --jq .tagName)
           gh release upload "$T" KH2FM-Updater-windows-x86_64.exe --clobber
           gh release edit "$T" --notes-file builder/release_notes.md
+  # Linux and Mac: after the one above, which makes the release. On a Mac, because Apple's own tool signs there
+  desktop:
+    needs: release
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6
+      - name: Build
+        run: python3 desktop/build.py out
+      - name: Does it start on a Mac?
+        run: |
+          unzip -q out/KH2FM-Builder-mac.zip -d t && unzip -q out/KH2FM-Updater-mac.zip -d t
+          for a in Builder Updater; do
+            codesign --verify --deep --strict "t/KH2FM $a.app"
+            KH2_NOBROWSER=1 KH2_PORT=47811 "t/KH2FM $a.app/Contents/MacOS/KH2FM-$a" > "$a.txt" & P=$!
+            sleep 3; curl -fsS "$(grep -o 'http.*' "$a.txt")" | grep -q KH2FM; kill $P; sleep 1
+          done
+      - name: Put them into the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in v*) T=$GITHUB_REF_NAME;; *) T=$(gh release view --json tagName --jq .tagName);; esac
+          gh release upload "$T" out/* --clobber

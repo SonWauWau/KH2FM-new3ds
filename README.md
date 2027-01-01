@@ -5,7 +5,7 @@ Tools and our own code to run **your own** copy of Kingdom Hearts II Final Mix (
 > **There is no game in here.** No ISO, no finished app (.cia), no translated game code, no graphics, sounds, texts or movies from the game's files (only a few screenshots on this page), and no files from fan translations. All of that is created only on your own PC from your own disc.
 > Kingdom Hearts belongs to Square Enix and Disney. This is a private fan project with no connection to Square Enix, Disney, Sony or Nintendo.
 
-**Want to play? Go to [Make your own app, step by step](#make-your-own-app-step-by-step).** You choose your disc image in a small Windows program, press Start and wait.
+**Want to play? Go to [Make your own app, step by step](#make-your-own-app-step-by-step).** You choose your disc image in a small program for Windows, Linux or Mac, press Start and wait.
 
 ## Screenshots
 
@@ -46,7 +46,7 @@ You need no knowledge of programming. Your part takes about 15 minutes, the PC d
 - [ ] A **New** Nintendo 3DS, New 3DS XL or New 2DS XL. An old 3DS or 2DS is too slow, it does not work there
 - [ ] Custom firmware and the app **FBI** on it. If you do not have that yet, follow <https://3ds.hacks.guide> first
 - [ ] 8 GB free on the SD card of the 3DS
-- [ ] A PC with Windows 10 or 11 (64 bit), 8 GB of memory and 30 GB free on drive C:
+- [ ] A PC with Windows 10 or 11 (64 bit), 8 GB of memory and 30 GB free on drive C:. Or [Linux or a Mac](#linux-and-mac)
 - [ ] **Your own disc** of the Japanese *Kingdom Hearts II Final Mix* (SLPM-66675) as an `.iso` file, **not patched**
 - [ ] If you want English texts: a **second** copy of the disc with the English patch by Crazycatz00 already in it, as `.iso` or `.chd` (tested with v0.99.15222.0425r). If you patch it yourself, choose the new file the patcher makes (usually `KH2FM.new.iso`), not the one you put in. The patch file alone is not enough
 - [ ] If you want German texts: a copy of the disc with the German patch already in it, as `.iso` or `.chd`, **or** the six `.kh2patch` files of the patch
@@ -133,6 +133,26 @@ The Builder can still do it, too: download the new one, press Start, then **Copy
 
 **Please keep the result to yourself.** It contains the game. Do not upload or share it.
 
+### Linux and Mac
+
+The steps are the same as above, only the download and the first start are different. These versions are new: on Linux a whole build was tested, **on a real Mac nothing was tested yet**. Please report problems under Issues.
+
+| | Builder | Updater |
+|---|---|---|
+| Linux (64 bit PC) | `KH2FM-Builder-linux-x86_64.tar.gz` | `KH2FM-Updater-linux-x86_64.tar.gz` |
+| Mac (Apple chip or Intel, macOS 13 or newer) | `KH2FM-Builder-mac.zip` | `KH2FM-Updater-mac.zip` |
+
+The window is a page in your browser. It is shown by the program on your own computer, nothing is sent anywhere. Closing the page while it builds does not stop the work: start the program again to see it. To stop, press **Stop**. If nothing is being built, the program ends by itself after you close the page.
+
+**Linux:** unpack the file (right click, "Extract"), then right click the program and choose "Run as a Program", or start it in a terminal with `./KH2FM-Builder`. If tools are missing it installs them and Linux asks for your password (Ubuntu, Debian, Fedora, Arch, openSUSE; only Ubuntu was tested). It works in `~/kh2fm-build` (about 12 GB) and keeps its settings in `~/KH2FM-Builder`.
+
+**Mac:**
+1. Double-click the `.zip`, then the program. macOS says it cannot check it, because it has no paid signature. Close that message, open **System Settings**, then **Privacy & Security**, scroll down and click **Open Anyway**.
+2. The first time it downloads a small Linux, in which it builds, and on a Mac with an Apple chip it asks whether it may install Apple's Rosetta. You need 35 GB of free room and 8 GB of memory or more.
+3. macOS may ask whether the program may read the folder with your disc or the SD card. Say yes.
+
+Need the room back? On both, delete the folder `KH2FM-Builder` in your home folder, on Linux `kh2fm-build`, too. The next build then starts from zero.
+
 ### Without the .exe
 
 **Windows:** click the green button **Code** on this page, then **Download ZIP**. Unpack it, put your files into the folder `input` and double-click `START_WINDOWS.bat`. The result is in the folder `output`.
@@ -143,7 +163,7 @@ The Builder can still do it, too: download the new one, press Start, then **Copy
 ./make_cia.sh
 ```
 
-On Ubuntu and Debian it installs what is missing (it asks for your password), on others it tells you what to install. The work folder is `~/kh2fm-build`.
+On Ubuntu, Debian, Fedora, Arch and openSUSE it installs what is missing (it asks for your password), on others it tells you what to install. The work folder is `~/kh2fm-build`.
 
 ```
 input
@@ -171,6 +191,7 @@ input
 | `gate8/` | languages and button pictures |
 | `banner/` | what the HOME menu shows of the app: 3D logo, icon, two short sounds. Added for this port, not needed to build it |
 | `builder/` | the Windows program |
+| `desktop/` | the programs for Linux and Mac, Builder and Updater in one: `python3 desktop/build.py` makes them (needs Go) |
 | `GATES.md` | measurements, rules of the graphics chip, decisions |
 
 Not included: our artwork for the lower screen (without it the app draws a plainer one) and our own German texts for places the German patch leaves empty (`gate8/numbers_de.py`). Some strings in the code are German on purpose: they are what the app shows in its German mode.

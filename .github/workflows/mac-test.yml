@@ -1,0 +1,16 @@
+# Does the Mac's way of building start? Runs the Builder on a real Mac with an empty file as the game: it makes its small Linux, installs the tools there, and then must say that this is not the game. The Macs with Apple chips at GitHub cannot run a virtual machine, so this is an Intel one
+name: Mac test
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-test]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6
+      - run: python3 desktop/build.py out && unzip -q out/KH2FM-Builder-mac.zip -d t
+      - run: mkdir -p "$HOME/my discs" && touch "$HOME/my discs/game.iso" && python3 desktop/test.py "t/KH2FM Builder.app/Contents/MacOS/KH2FM-Builder" start "{\"fields\":{\"game\":\"$HOME/my discs/game.iso\",\"output\":\"$HOME/my discs/result\"}}" "not the right one"
