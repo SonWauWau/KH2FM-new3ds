@@ -12,5 +12,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5      # v7
+        with:
+          go-version: '1.27.5'
+          cache: false
       - run: python3 desktop/build.py out && unzip -q out/KH2FM-Builder-mac.zip -d t
       - run: mkdir -p "$HOME/my discs" && touch "$HOME/my discs/game.iso" && python3 desktop/test.py "t/KH2FM Builder.app/Contents/MacOS/KH2FM-Builder" start "{\"fields\":{\"game\":\"$HOME/my discs/game.iso\",\"output\":\"$HOME/my discs/result\"}}" "not the right one"

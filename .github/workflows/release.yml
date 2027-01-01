@@ -40,8 +40,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6
-      - name: Build
-        run: python3 desktop/build.py out
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5      # v7
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build      # an error is shown on the page of the run, which everybody can read
+        run: python3 desktop/build.py out 2> err.txt || { cat err.txt; echo "::error::$(tail -n 8 err.txt | tr '\n' ' ')"; exit 1; }
       - name: Does it start on a Mac?
         run: |
           unzip -q out/KH2FM-Builder-mac.zip -d t && unzip -q out/KH2FM-Updater-mac.zip -d t
